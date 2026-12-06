@@ -34,7 +34,10 @@ export function pluginFrame(plugin, page, place) {
     return frame;
 }
 
-const BASE = navigator.userAgent.includes('Windows') ? 'http://plugin.localhost/' : 'plugin://localhost/';
+// Version web (veldra-web) : pages servies sous /plugin/, toujours dans une
+// iframe isolée (origine opaque).
+const BASE = document.querySelector('meta[name="veldra-web"]') !== null ? '/plugin/'
+    : navigator.userAgent.includes('Windows') ? 'http://plugin.localhost/' : 'plugin://localhost/';
 
 export function pageUrl(id, page) {
     return `${BASE}${id}/${page}`;

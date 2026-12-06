@@ -1,0 +1,12 @@
+[package]
+name = "veldra-tauri-shim"
+description = "Le strict nécessaire de l'API de Tauri pour compiler les commandes de l'appli de bureau dans veldra-web, sans fenêtre."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+veldra-tauri-shim-macros = { path = "../tauri-macros" }
+http = "1"
+tokio = { version = "1", features = ["rt", "sync"] }

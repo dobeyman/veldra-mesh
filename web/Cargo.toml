@@ -1,0 +1,35 @@
+[package]
+name = "veldra-web"
+description = "Interface web et point Torznab de Veldra Mesh, pour un serveur sans écran (Docker, NAS)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[[bin]]
+name = "veldra-web"
+path = "src/main.rs"
+
+[dependencies]
+veldra-core = { workspace = true, features = ["keychain"] }
+serde.workspace = true
+serde_json.workspace = true
+# Les commandes de l'appli de bureau sont compilées telles quelles (voir
+# src/main.rs) : ces deux crates remplacent Tauri, sans fenêtre.
+tauri = { package = "veldra-tauri-shim", path = "shims/tauri" }
+tauri-plugin-dialog = { package = "veldra-tauri-plugin-dialog-shim", path = "shims/tauri-plugin-dialog" }
+# Mêmes dépendances que l'appli de bureau pour ces commandes.
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "query", "form"] }
+zeroize = "1"
+hex = "0.4"
+base64 = "0.22"
+rusqlite = { version = "0.32", features = ["bundled"] }
+# Serveur web.
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "query", "json"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "sync", "signal", "fs"] }
+http = "1"
+rand_core = { version = "0.6", features = ["getrandom"] }
+sha2 = "0.10"
+subtle = "2"
+url = "2"
+form_urlencoded = "1"

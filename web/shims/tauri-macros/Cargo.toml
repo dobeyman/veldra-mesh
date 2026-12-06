@@ -1,0 +1,10 @@
+[package]
+name = "veldra-tauri-shim-macros"
+description = "Attribut #[command] sans effet, pour compiler les commandes de l'appli de bureau dans veldra-web."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lib]
+proc-macro = true

@@ -1,0 +1,47 @@
+/* Version web (veldra-web) : fenêtre de parcours des dossiers du serveur. */
+.web-picker .modal__body { gap: var(--space-3); }
+
+.web-picker__roots { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.web-picker__roots:empty { display: none; }
+
+.web-picker__bar { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
+
+.web-picker__path {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: var(--font-mono);
+    font-size: 0.85rem;
+    color: var(--color-text-muted);
+}
+
+.web-picker__list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    height: min(50vh, 420px);
+    overflow-y: auto;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background-color: var(--color-background);
+}
+
+.web-picker__item {
+    padding: var(--space-2) var(--space-3);
+    cursor: pointer;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    border-bottom: 1px solid color-mix(in srgb, var(--color-border) 50%, transparent);
+}
+
+.web-picker__item:hover,
+.web-picker__item:focus-visible { background-color: var(--color-surface-raised); outline: none; }
+
+.web-picker__item[aria-selected] { background-color: color-mix(in srgb, var(--color-primary) 25%, transparent); }
+
+.web-picker__empty { padding: var(--space-4); color: var(--color-text-muted); text-align: center; }
+
+.web-picker__error { margin: 0; color: var(--color-danger); }

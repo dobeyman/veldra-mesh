@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex">
+    <title>Veldra Mesh</title>
+    <link rel="stylesheet" href="/web/login.css">
+    <script type="module" src="/web/login.js"></script>
+</head>
+<body>
+    <main class="login">
+        <form class="login__card" id="login-form" autocomplete="on">
+            <div class="login__brand">
+                <span class="login__mark" aria-hidden="true"></span>
+                <h1>Veldra Mesh</h1>
+            </div>
+            <p class="login__lead" data-fr="Interface web de ton serveur." data-en="Your server's web interface.">Interface web de ton serveur.</p>
+            <input type="text" name="username" autocomplete="username" value="veldra" hidden>
+            <label class="login__label" for="password" data-fr="Mot de passe" data-en="Password">Mot de passe</label>
+            <input class="login__input" id="password" name="password" type="password" autocomplete="current-password" required autofocus>
+            <p class="login__error" id="login-error" role="alert" hidden></p>
+            <button class="login__button" type="submit" data-fr="Se connecter" data-en="Sign in">Se connecter</button>
+        </form>
+    </main>
+</body>
+</html>

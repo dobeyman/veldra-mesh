@@ -1,0 +1,497 @@
+//! Routes du service web.
+//!
+//! Sans session : page de connexion, `/healthz`, Torznab (clé API), point
+//! interne du port redirigé (jeton, depuis la machine même) et fichiers des
+//! plugins (iframes isolées, sans cookie). Tout le reste demande une session.
+
+use std::collections::HashMap;
+use std::net::SocketAddr;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use axum::body::{Body, Bytes};
+use axum::extract::{ConnectInfo, DefaultBodyLimit, Path, Query, Request, State};
+use axum::middleware::{self, Next};
+use axum::response::{IntoResponse, Redirect, Response};
+use axum::routing::{get, post};
+use axum::{Json, Router};
+use http::{header, HeaderMap, HeaderValue, Method, StatusCode};
+use serde::Deserialize;
+use serde_json::{json, Value};
+
+use crate::auth::{self, Auth, LoginError};
+use crate::config::Config;
+use crate::files::{Files, MAX_UPLOAD};
+use crate::rpc::{Cx, Failure};
+use crate::state::AppState;
+use crate::{dispatch, portforward, torznab, ui};
+
+pub struct Web {
+    pub config: Arc<Config>,
+    pub auth: Auth,
+    pub files: Arc<Files>,
+    pub state: &'static AppState,
+}
+
+impl Web {
+    pub fn new(config: Arc<Config>) -> Self {
+        let auth = Auth::new(
+            if config.auth_disabled { None } else { config.password.as_deref() },
+            config.secure_cookie,
+        );
+        let files = Arc::new(Files::new(config.work_dir.clone(), config.roots.clone()));
+        if let Some(url) = &config.gluetun_url {
+            portforward::start_polling(url.clone(), config.gluetun_apikey.clone());
+        }
+        Self {
+            config,
+            auth,
+            files,
+            // Une seule instance, pour toute la vie du service.
+            state: Box::leak(Box::new(AppState::new())),
+        }
+    }
+}
+
+type Shared = Arc<Web>;
+
+pub fn router(web: Shared) -> Router {
+    let protected = Router::new()
+        .route("/api/cmd/{name}", post(api_cmd))
+        .route("/web/info", get(info))
+        .route("/web/logout", post(logout))
+        .route("/web/upload", post(upload))
+        .route("/web/download/{token}", get(download))
+        .route("/web/fs", get(fs_list))
+        .route("/media/{*rest}", get(media))
+        .route("/boutique/{*rest}", get(boutique))
+        .fallback(ui_file)
+        .layer(middleware::from_fn_with_state(Arc::clone(&web), require_session));
+    Router::new()
+        .route("/web/login", get(login_page).post(login))
+        .route("/web/login.css", get(login_css))
+        .route("/web/login.js", get(login_js))
+        .route("/healthz", get(healthz))
+        .route("/torznab/api", get(torznab_api))
+        .route("/torznab/dl/{id}/{sig}", get(torznab_download))
+        .route("/internal/port-forward", post(port_forward))
+        .route("/plugin/{*rest}", get(plugin))
+        .merge(protected)
+        .layer(DefaultBodyLimit::max(MAX_UPLOAD))
+        .layer(middleware::from_fn(security_headers))
+        .with_state(web)
+}
+
+fn json_error(status: StatusCode, message: impl Into<String>) -> Response {
+    (status, Json(json!({ "error": message.into() }))).into_response()
+}
+
+/// En-têtes de prudence sur toutes les réponses.
+async fn security_headers(request: Request, next: Next) -> Response {
+    let mut response = next.run(request).await;
+    let headers = response.headers_mut();
+    headers.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+    headers.insert(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
+    if !headers.contains_key(header::X_FRAME_OPTIONS) {
+        headers.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("SAMEORIGIN"));
+    }
+    response
+}
+
+/// Session obligatoire ; et pour tout ce qui change quelque chose,
+/// l'en-tête `X-Veldra-Web: 1` (qu'un autre site ne peut pas ajouter).
+async fn require_session(State(web): State<Shared>, request: Request, next: Next) -> Response {
+    let method = request.method().clone();
+    let changes = !matches!(method, Method::GET | Method::HEAD);
+    if changes && request.headers().get("x-veldra-web").map(HeaderValue::as_bytes) != Some(b"1") {
+        return json_error(StatusCode::FORBIDDEN, "En-tête X-Veldra-Web manquant.");
+    }
+    let ok = web.auth.disabled()
+        || auth::cookie_token(request.headers()).is_some_and(|t| web.auth.check(&t));
+    if ok {
+        return next.run(request).await;
+    }
+    let path = request.uri().path();
+    let is_page = method == Method::GET
+        && !path.starts_with("/api/")
+        && !path.starts_with("/web/")
+        && !path.starts_with("/media/")
+        && !path.starts_with("/boutique/")
+        && (path == "/" || path.ends_with(".html") || !path.contains('.'));
+    if is_page {
+        Redirect::to("/web/login").into_response()
+    } else {
+        json_error(StatusCode::UNAUTHORIZED, "Session expirée : reconnecte-toi.")
+    }
+}
+
+async fn ui_file(State(web): State<Shared>, request: Request) -> Response {
+    if !matches!(*request.method(), Method::GET | Method::HEAD) {
+        return StatusCode::METHOD_NOT_ALLOWED.into_response();
+    }
+    ui::serve(&web.config.ui_dir, request.uri().path()).await
+}
+
+// ── Connexion ───────────────────────────────────────────────────────────
+
+async fn login_page(State(web): State<Shared>, headers: HeaderMap) -> Response {
+    let logged = web.auth.disabled()
+        || auth::cookie_token(&headers).is_some_and(|t| web.auth.check(&t));
+    if logged {
+        return Redirect::to("/").into_response();
+    }
+    ui::html_response(ui::LOGIN_HTML.to_owned())
+}
+
+async fn login_css() -> Response {
+    ([(header::CONTENT_TYPE, "text/css; charset=utf-8")], ui::LOGIN_CSS).into_response()
+}
+
+async fn login_js() -> Response {
+    ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], ui::LOGIN_JS).into_response()
+}
+
+#[derive(Deserialize)]
+struct LoginForm {
+    password: String,
+}
+
+async fn login(State(web): State<Shared>, headers: HeaderMap, body: Bytes) -> Response {
+    if headers.get("x-veldra-web").map(HeaderValue::as_bytes) != Some(b"1") {
+        return json_error(StatusCode::FORBIDDEN, "En-tête X-Veldra-Web manquant.");
+    }
+    let Ok(form) = serde_json::from_slice::<LoginForm>(&body) else {
+        return json_error(StatusCode::BAD_REQUEST, "Demande mal formée.");
+    };
+    match web.auth.login(&form.password) {
+        Ok(token) => (
+            [(header::SET_COOKIE, web.auth.set_cookie(&token))],
+            Json(json!({ "ok": true })),
+        )
+            .into_response(),
+        Err(LoginError::Wrong) => {
+            // Ralentit les essais en série.
+            tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+            json_error(StatusCode::UNAUTHORIZED, "Mot de passe incorrect.")
+        }
+        Err(LoginError::TooMany) => json_error(
+            StatusCode::TOO_MANY_REQUESTS,
+            "Trop d'essais : réessaie dans un quart d'heure.",
+        ),
+    }
+}
+
+async fn logout(State(web): State<Shared>, headers: HeaderMap) -> Response {
+    if let Some(token) = auth::cookie_token(&headers) {
+        web.auth.logout(&token);
+    }
+    (
+        [(header::SET_COOKIE, web.auth.clear_cookie())],
+        Json(json!({ "ok": true })),
+    )
+        .into_response()
+}
+
+async fn info(State(web): State<Shared>) -> Response {
+    Json(json!({
+        "version": veldra_core::release::VERSION,
+        "roots": web.files.roots(),
+        "torznab": web.config.torznab_key.is_some(),
+        "auth": !web.auth.disabled(),
+    }))
+    .into_response()
+}
+
+async fn healthz() -> Response {
+    let state = tokio::task::spawn_blocking(|| crate::service::ServiceLink::new().status().state)
+        .await
+        .unwrap_or_default();
+    Json(json!({ "web": "ok", "service": state })).into_response()
+}
+
+// ── Commandes ───────────────────────────────────────────────────────────
+
+/// Les chemins du dossier de sortie, dans la réponse, deviennent le simple
+/// nom du fichier : il arrive dans les téléchargements du navigateur.
+fn tidy(value: Value, outbox: &std::path::Path) -> Value {
+    let prefix = outbox.to_string_lossy().into_owned();
+    match value {
+        Value::String(s) if s.starts_with(&prefix) => {
+            let name = s.rsplit(['/', '\\']).next().unwrap_or("").to_owned();
+            Value::String(name)
+        }
+        Value::Array(a) => Value::Array(a.into_iter().map(|v| tidy(v, outbox)).collect()),
+        Value::Object(o) => Value::Object(o.into_iter().map(|(k, v)| (k, tidy(v, outbox))).collect()),
+        other => other,
+    }
+}
+
+async fn api_cmd(State(web): State<Shared>, Path(name): Path<String>, body: Bytes) -> Response {
+    let args: Value = if body.is_empty() {
+        json!({})
+    } else {
+        match serde_json::from_slice(&body) {
+            Ok(v @ Value::Object(_)) => v,
+            Ok(Value::Null) => json!({}),
+            _ => return json_error(StatusCode::BAD_REQUEST, "Arguments mal formés."),
+        }
+    };
+    // Fichier ou dossier choisi dans le navigateur (voir app/ui/js/web.js).
+    let picked = args
+        .get("__picked")
+        .and_then(Value::as_str)
+        .filter(|p| !p.contains('\0'))
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute());
+    let request_id: String = auth::random_token().chars().take(24).collect();
+    let outbox = web.files.outbox(&request_id);
+    let app = tauri::AppHandle::new(tauri::Request {
+        picked,
+        outbox: Some(outbox.clone()),
+        ..tauri::Request::default()
+    });
+    let cx = Cx {
+        state: web.state,
+        app: app.clone(),
+    };
+    let reply = dispatch::dispatch(&name, args, &cx).await;
+    let saved: Vec<PathBuf> = app
+        .request()
+        .saved
+        .lock()
+        .map(|mut v| v.drain(..).collect())
+        .unwrap_or_default();
+    let offers: Vec<_> = saved
+        .into_iter()
+        .filter(|p| p.is_file())
+        .map(|p| web.files.offer(p))
+        .collect();
+    match reply {
+        Ok(value) => Json(json!({ "ok": tidy(value, &outbox), "downloads": offers })).into_response(),
+        Err(Failure::Unknown) => {
+            json_error(StatusCode::NOT_FOUND, format!("Commande inconnue : {name}"))
+        }
+        Err(Failure::BadArgs(m) | Failure::Command(m)) => json_error(StatusCode::BAD_REQUEST, m),
+    }
+}
+
+// ── Fichiers ────────────────────────────────────────────────────────────
+
+async fn upload(
+    State(web): State<Shared>,
+    Query(q): Query<HashMap<String, String>>,
+    body: Bytes,
+) -> Response {
+    let name = q.get("name").map(String::as_str).unwrap_or("fichier");
+    if body.is_empty() {
+        return json_error(StatusCode::BAD_REQUEST, "Fichier vide.");
+    }
+    let files = Arc::clone(&web.files);
+    let name = name.to_owned();
+    match tokio::task::spawn_blocking(move || files.store_upload(&name, &body)).await {
+        Ok(Ok(path)) => Json(json!({ "path": path })).into_response(),
+        _ => json_error(StatusCode::INTERNAL_SERVER_ERROR, "Impossible d'enregistrer le fichier."),
+    }
+}
+
+async fn download(State(web): State<Shared>, Path(token): Path<String>) -> Response {
+    let Some(path) = web.files.download(&token) else {
+        return json_error(StatusCode::NOT_FOUND, "Fichier expiré ou introuvable.");
+    };
+    let Ok(bytes) = tokio::fs::read(&path).await else {
+        return json_error(StatusCode::NOT_FOUND, "Fichier introuvable.");
+    };
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "fichier".into());
+    let ascii: String = name
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() || ".-_ ".contains(c) { c } else { '_' })
+        .collect();
+    let encoded: String = form_urlencoded::byte_serialize(name.as_bytes()).collect();
+    let disposition = format!(
+        "attachment; filename=\"{ascii}\"; filename*=UTF-8''{}",
+        encoded.replace('+', "%20")
+    );
+    (
+        [
+            (header::CONTENT_TYPE, "application/octet-stream".to_owned()),
+            (header::CONTENT_DISPOSITION, disposition),
+            (header::CACHE_CONTROL, "no-store".to_owned()),
+        ],
+        bytes,
+    )
+        .into_response()
+}
+
+async fn fs_list(State(web): State<Shared>, Query(q): Query<HashMap<String, String>>) -> Response {
+    let files = Arc::clone(&web.files);
+    let with_files = q.get("files").is_some_and(|v| v == "1");
+    let path = q.get("path").cloned();
+    match tokio::task::spawn_blocking(move || files.list(path.as_deref(), with_files)).await {
+        Ok(Ok(listing)) => Json(listing).into_response(),
+        Ok(Err(e)) => json_error(StatusCode::BAD_REQUEST, e),
+        Err(_) => json_error(StatusCode::INTERNAL_SERVER_ERROR, "Erreur interne."),
+    }
+}
+
+// ── Médias, Boutique, plugins (mêmes réponses que dans l'appli) ─────────
+
+type Responder = fn(&http::Request<Vec<u8>>) -> http::Response<Vec<u8>>;
+
+async fn relay_file(responder: Responder, rest: String, headers: HeaderMap) -> Response {
+    let Ok(mut builder) = http::Request::builder()
+        .method(Method::GET)
+        .uri(format!("/{rest}"))
+        .body(Vec::new())
+        .map(|r| r)
+    else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    if let Some(range) = headers.get(header::RANGE) {
+        builder.headers_mut().insert(header::RANGE, range.clone());
+    }
+    match tokio::task::spawn_blocking(move || responder(&builder)).await {
+        Ok(response) => response.map(Body::from).into_response(),
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}
+
+async fn media(Path(rest): Path<String>, headers: HeaderMap) -> Response {
+    relay_file(crate::media::respond, rest, headers).await
+}
+
+async fn boutique(Path(rest): Path<String>, headers: HeaderMap) -> Response {
+    relay_file(crate::boutique::respond, rest, headers).await
+}
+
+async fn plugin(Path(rest): Path<String>, headers: HeaderMap) -> Response {
+    relay_file(crate::plugins::respond, rest, headers).await
+}
+
+// ── Torznab ─────────────────────────────────────────────────────────────
+
+/// Adresse de veldra-web vue par Prowlarr : réglée, ou d'après la requête.
+fn base_url(config: &Config, headers: &HeaderMap) -> String {
+    if let Some(url) = &config.public_url {
+        return url.clone();
+    }
+    let get = |name: &str| {
+        headers
+            .get(name)
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.split(',').next())
+            .map(|v| v.trim().to_owned())
+            .filter(|v| !v.is_empty())
+    };
+    let host = get("x-forwarded-host")
+        .or_else(|| get("host"))
+        .filter(|h| h.chars().all(|c| c.is_ascii_alphanumeric() || ".-:[]".contains(c)))
+        .unwrap_or_else(|| config.listen.to_string());
+    let scheme = get("x-forwarded-proto")
+        .filter(|s| s == "https" || s == "http")
+        .unwrap_or_else(|| "http".into());
+    format!("{scheme}://{host}")
+}
+
+fn xml(status: StatusCode, body: String, rss: bool) -> Response {
+    let kind = if rss {
+        "application/rss+xml; charset=utf-8"
+    } else {
+        "application/xml; charset=utf-8"
+    };
+    (status, [(header::CONTENT_TYPE, kind)], body).into_response()
+}
+
+async fn torznab_api(
+    State(web): State<Shared>,
+    Query(q): Query<HashMap<String, String>>,
+    headers: HeaderMap,
+) -> Response {
+    let Some(key) = web.config.torznab_key.as_deref() else {
+        return xml(StatusCode::NOT_FOUND, torznab::error(910, "Torznab désactivé (VELDRA_TORZNAB_KEY)"), false);
+    };
+    let given = q.get("apikey").map(String::as_str).unwrap_or("");
+    if !auth::same_secret(given, key) {
+        return xml(StatusCode::UNAUTHORIZED, torznab::error(100, "Clé API incorrecte"), false);
+    }
+    let base = base_url(&web.config, &headers);
+    let t = q.get("t").map(String::as_str).unwrap_or("");
+    if t == "caps" {
+        return xml(StatusCode::OK, torznab::caps(&base), false);
+    }
+    let Some(mode) = torznab::mode(t) else {
+        return xml(StatusCode::BAD_REQUEST, torznab::error(202, "Fonction inconnue"), false);
+    };
+    let search = torznab::Search::from_params(&q, mode);
+    match torznab::search(&search, web.config.torznab_remote).await {
+        Ok(items) => xml(StatusCode::OK, torznab::feed(&base, key, &items, search.offset), true),
+        Err(e) => xml(StatusCode::OK, torznab::error(900, &format!("Veldra : {e}")), false),
+    }
+}
+
+async fn torznab_download(
+    State(web): State<Shared>,
+    Path((id, sig)): Path<(String, String)>,
+) -> Response {
+    let Some(key) = web.config.torznab_key.as_deref() else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    match torznab::magnet_of(key, &id, &sig).await {
+        Ok(magnet) => match HeaderValue::from_str(&magnet) {
+            Ok(location) => (StatusCode::FOUND, [(header::LOCATION, location)]).into_response(),
+            Err(_) => StatusCode::BAD_GATEWAY.into_response(),
+        },
+        Err((code, message)) => (
+            StatusCode::from_u16(code).unwrap_or(StatusCode::BAD_GATEWAY),
+            message,
+        )
+            .into_response(),
+    }
+}
+
+// ── Port redirigé (poussé par gluetun) ──────────────────────────────────
+
+async fn port_forward(
+    State(web): State<Shared>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    Query(q): Query<HashMap<String, String>>,
+    headers: HeaderMap,
+) -> Response {
+    let Some(token) = web.config.pf_token.as_deref() else {
+        return json_error(StatusCode::NOT_FOUND, "Point désactivé (VELDRA_PF_TOKEN).");
+    };
+    if !peer.ip().is_loopback() {
+        return json_error(StatusCode::FORBIDDEN, "Réservé à la machine même (gluetun).");
+    }
+    let given = headers
+        .get("x-veldra-token")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("");
+    if !auth::same_secret(given, token) {
+        return json_error(StatusCode::FORBIDDEN, "Jeton incorrect.");
+    }
+    let Some(port) = q.get("port").and_then(|p| portforward::parse_port(p)) else {
+        return json_error(StatusCode::BAD_REQUEST, "Port manquant (?port=…).");
+    };
+    match portforward::apply(port).await {
+        Ok(v) => Json(v).into_response(),
+        Err(e) => json_error(StatusCode::BAD_GATEWAY, e),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn chemins_de_sortie_masques() {
+        let outbox = std::path::Path::new("/data/web/sortie/abc");
+        let v = json!({"state": "enregistre", "path": "/data/web/sortie/abc/film.torrent", "n": 3});
+        let t = tidy(v, outbox);
+        assert_eq!(t["path"], "film.torrent");
+        assert_eq!(t["n"], 3);
+        assert_eq!(tidy(json!("/autre/chemin"), outbox), json!("/autre/chemin"));
+    }
+}

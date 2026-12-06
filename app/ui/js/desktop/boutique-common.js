@@ -13,8 +13,11 @@ export function softwareAccepted() {
     return prefs.get(SOFTWARE_OK_KEY) === '1';
 }
 
-const IN_APP = Boolean(window.__TAURI__);
-const BASE = navigator.userAgent.includes('Windows') ? 'http://boutique.localhost/' : 'boutique://localhost/';
+// Version web (veldra-web) : mêmes fichiers, servis sous /boutique/.
+const WEB = document.querySelector('meta[name="veldra-web"]') !== null;
+const IN_APP = Boolean(window.__TAURI__) || WEB;
+const BASE = WEB ? '/boutique/'
+    : navigator.userAgent.includes('Windows') ? 'http://boutique.localhost/' : 'boutique://localhost/';
 
 /** Adresse d'un fond installé, ou d'une capture ; `null` hors de l'application. */
 export function fileUrl(id, capture) {

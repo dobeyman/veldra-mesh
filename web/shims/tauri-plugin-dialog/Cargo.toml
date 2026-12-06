@@ -1,0 +1,10 @@
+[package]
+name = "veldra-tauri-plugin-dialog-shim"
+description = "Fenêtres de choix de fichier de tauri-plugin-dialog, version serveur (voir veldra-tauri-shim)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+tauri = { package = "veldra-tauri-shim", path = "../tauri" }

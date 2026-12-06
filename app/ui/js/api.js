@@ -5,12 +5,23 @@
  */
 const tauri = window.__TAURI__?.core;
 
+/**
+ * Page servie par veldra-web (serveur, Docker) : l'interface parle au
+ * service par HTTP (voir `web.js`) au lieu de Tauri.
+ */
+export const WEB_MODE = !tauri && document.querySelector('meta[name="veldra-web"]') !== null;
+
 let backend = tauri ? { call: (cmd, args) => tauri.invoke(cmd, args) } : null;
 
 async function getBackend() {
     if (!backend) {
-        const { previewBackend } = await import('./preview.js');
-        backend = previewBackend;
+        if (WEB_MODE) {
+            const { webBackend } = await import('./web.js');
+            backend = webBackend;
+        } else {
+            const { previewBackend } = await import('./preview.js');
+            backend = previewBackend;
+        }
     }
     return backend;
 }
@@ -210,5 +221,9 @@ export const api = {
 
 /** Écoute un évènement envoyé par l'application (rien dans l'aperçu). */
 export function onAppEvent(name, handler) {
+    if (WEB_MODE) {
+        getBackend().then((b) => b.listen?.(name, handler));
+        return;
+    }
     window.__TAURI__?.event?.listen(name, (event) => handler(event.payload));
 }

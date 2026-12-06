@@ -1,6 +1,15 @@
 [workspace]
 resolver = "2"
-members = ["crates/veldra-core", "app/src-tauri", "service"]
+members = [
+    "crates/veldra-core",
+    "app/src-tauri",
+    "service",
+    # Interface web et Torznab (serveur, Docker) : voir web/README.md.
+    "web",
+    "web/shims/tauri",
+    "web/shims/tauri-macros",
+    "web/shims/tauri-plugin-dialog",
+]
 
 [workspace.package]
 version = "0.1.0"
