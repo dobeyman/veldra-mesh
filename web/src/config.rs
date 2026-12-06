@@ -68,9 +68,11 @@ impl Config {
         let auth_disabled = var("VELDRA_WEB_AUTH").is_some_and(|v| v.eq_ignore_ascii_case("off"));
         let password = var("VELDRA_WEB_PASSWORD");
         if password.is_none() && !auth_disabled {
-            return Err("définis VELDRA_WEB_PASSWORD (mot de passe de l'interface), \
+            return Err(
+                "définis VELDRA_WEB_PASSWORD (mot de passe de l'interface), \
                  ou VELDRA_WEB_AUTH=off si un proxy authentifie déjà"
-                .into());
+                    .into(),
+            );
         }
         if let Some(p) = &password {
             if p.chars().count() < 8 {
@@ -129,7 +131,10 @@ impl Config {
         let gluetun_url = var("VELDRA_GLUETUN_URL").map(|u| u.trim_end_matches('/').to_owned());
         if let Some(u) = &gluetun_url {
             if !u.starts_with("http://") && !u.starts_with("https://") {
-                return Err("VELDRA_GLUETUN_URL doit commencer par http:// (ex. http://127.0.0.1:8000)".into());
+                return Err(
+                    "VELDRA_GLUETUN_URL doit commencer par http:// (ex. http://127.0.0.1:8000)"
+                        .into(),
+                );
             }
         }
         let download_dir = var("VELDRA_DOWNLOAD_DIR").map(PathBuf::from);
@@ -161,8 +166,16 @@ impl Config {
             "veldra-web {} : interface {}, mot de passe {}, Torznab {}, port redirigé {}",
             veldra_core::release::VERSION,
             self.ui_dir.display(),
-            if self.auth_disabled { "désactivé" } else { "oui" },
-            if self.torznab_key.is_some() { "oui" } else { "non (VELDRA_TORZNAB_KEY)" },
+            if self.auth_disabled {
+                "désactivé"
+            } else {
+                "oui"
+            },
+            if self.torznab_key.is_some() {
+                "oui"
+            } else {
+                "non (VELDRA_TORZNAB_KEY)"
+            },
             match (&self.gluetun_url, &self.pf_token) {
                 (Some(_), _) => "suivi via gluetun",
                 (None, Some(_)) => "poussé par gluetun",
@@ -175,7 +188,9 @@ impl Config {
 }
 
 fn dirs_home() -> Option<PathBuf> {
-    std::env::var_os("HOME").map(PathBuf::from).filter(|p| p.is_dir())
+    std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .filter(|p| p.is_dir())
 }
 
 /// Installé (Docker) : /usr/share/veldra-web/ui. Sinon, le dossier `app/ui`

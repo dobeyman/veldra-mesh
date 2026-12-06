@@ -44,7 +44,8 @@ pub type Reply = Result<Value, Failure>;
 /// Argument `name` (camelCase) ; absent, il vaut `null` (donc `None`).
 pub fn arg<T: DeserializeOwned>(args: &Value, name: &str) -> Result<T, Failure> {
     let value = args.get(name).cloned().unwrap_or(Value::Null);
-    serde_json::from_value(value).map_err(|e| Failure::BadArgs(format!("argument « {name} » : {e}")))
+    serde_json::from_value(value)
+        .map_err(|e| Failure::BadArgs(format!("argument « {name} » : {e}")))
 }
 
 /// Résultat d'une commande qui renvoie `CommandResult<T>`.
@@ -61,7 +62,9 @@ pub fn plain<T: Serialize>(value: T) -> Reply {
 }
 
 /// Commande synchrone : hors des fils du serveur, elle peut bloquer.
-pub async fn blocking<R: Send + 'static>(job: impl FnOnce() -> R + Send + 'static) -> Result<R, Failure> {
+pub async fn blocking<R: Send + 'static>(
+    job: impl FnOnce() -> R + Send + 'static,
+) -> Result<R, Failure> {
     tokio::task::spawn_blocking(job)
         .await
         .map_err(|_| Failure::Command("Erreur interne.".into()))

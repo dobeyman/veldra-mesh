@@ -25,8 +25,14 @@ pub fn fullscreen_leave() {}
 /// L'assistant ouvre une fenêtre de l'appli de bureau : ici, la clé se colle
 /// à la main dans le champ.
 #[tauri::command]
-pub async fn key_helper_open(provider: String, texts: BTreeMap<String, String>) -> CommandResult<()> {
-    Err("Dans la version web, crée la clé sur le site du service puis colle-la dans le champ.".into())
+pub async fn key_helper_open(
+    provider: String,
+    texts: BTreeMap<String, String>,
+) -> CommandResult<()> {
+    Err(
+        "Dans la version web, crée la clé sur le site du service puis colle-la dans le champ."
+            .into(),
+    )
 }
 
 /// Bande-annonce : on renvoie l'adresse, que le navigateur ouvre.

@@ -59,7 +59,12 @@ pub async fn apply(port: u16) -> Result<Value, String> {
 
 /// Premier port d'une liste « 45678 » ou « 45678,45679 ».
 pub fn parse_port(text: &str) -> Option<u16> {
-    text.split(',').next()?.trim().parse().ok().filter(|p| *p > 0)
+    text.split(',')
+        .next()?
+        .trim()
+        .parse()
+        .ok()
+        .filter(|p| *p > 0)
 }
 
 /// Port redirigé selon le serveur de contrôle de gluetun.

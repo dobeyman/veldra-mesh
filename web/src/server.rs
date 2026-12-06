@@ -36,7 +36,11 @@ pub struct Web {
 impl Web {
     pub fn new(config: Arc<Config>) -> Self {
         let auth = Auth::new(
-            if config.auth_disabled { None } else { config.password.as_deref() },
+            if config.auth_disabled {
+                None
+            } else {
+                config.password.as_deref()
+            },
             config.secure_cookie,
         );
         let files = Arc::new(Files::new(config.work_dir.clone(), config.roots.clone()));
@@ -66,7 +70,10 @@ pub fn router(web: Shared) -> Router {
         .route("/media/{*rest}", get(media))
         .route("/boutique/{*rest}", get(boutique))
         .fallback(ui_file)
-        .layer(middleware::from_fn_with_state(Arc::clone(&web), require_session));
+        .layer(middleware::from_fn_with_state(
+            Arc::clone(&web),
+            require_session,
+        ));
     Router::new()
         .route("/web/login", get(login_page).post(login))
         .route("/web/login.css", get(login_css))
@@ -91,10 +98,19 @@ fn json_error(status: StatusCode, message: impl Into<String>) -> Response {
 async fn security_headers(request: Request, next: Next) -> Response {
     let mut response = next.run(request).await;
     let headers = response.headers_mut();
-    headers.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
-    headers.insert(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
+    headers.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
+    headers.insert(
+        header::REFERRER_POLICY,
+        HeaderValue::from_static("no-referrer"),
+    );
     if !headers.contains_key(header::X_FRAME_OPTIONS) {
-        headers.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("SAMEORIGIN"));
+        headers.insert(
+            header::X_FRAME_OPTIONS,
+            HeaderValue::from_static("SAMEORIGIN"),
+        );
     }
     response
 }
@@ -104,7 +120,13 @@ async fn security_headers(request: Request, next: Next) -> Response {
 async fn require_session(State(web): State<Shared>, request: Request, next: Next) -> Response {
     let method = request.method().clone();
     let changes = !matches!(method, Method::GET | Method::HEAD);
-    if changes && request.headers().get("x-veldra-web").map(HeaderValue::as_bytes) != Some(b"1") {
+    if changes
+        && request
+            .headers()
+            .get("x-veldra-web")
+            .map(HeaderValue::as_bytes)
+            != Some(b"1")
+    {
         return json_error(StatusCode::FORBIDDEN, "En-tête X-Veldra-Web manquant.");
     }
     let ok = web.auth.disabled()
@@ -122,7 +144,10 @@ async fn require_session(State(web): State<Shared>, request: Request, next: Next
     if is_page {
         Redirect::to("/web/login").into_response()
     } else {
-        json_error(StatusCode::UNAUTHORIZED, "Session expirée : reconnecte-toi.")
+        json_error(
+            StatusCode::UNAUTHORIZED,
+            "Session expirée : reconnecte-toi.",
+        )
     }
 }
 
@@ -136,8 +161,8 @@ async fn ui_file(State(web): State<Shared>, request: Request) -> Response {
 // ── Connexion ───────────────────────────────────────────────────────────
 
 async fn login_page(State(web): State<Shared>, headers: HeaderMap) -> Response {
-    let logged = web.auth.disabled()
-        || auth::cookie_token(&headers).is_some_and(|t| web.auth.check(&t));
+    let logged =
+        web.auth.disabled() || auth::cookie_token(&headers).is_some_and(|t| web.auth.check(&t));
     if logged {
         return Redirect::to("/").into_response();
     }
@@ -145,11 +170,19 @@ async fn login_page(State(web): State<Shared>, headers: HeaderMap) -> Response {
 }
 
 async fn login_css() -> Response {
-    ([(header::CONTENT_TYPE, "text/css; charset=utf-8")], ui::LOGIN_CSS).into_response()
+    (
+        [(header::CONTENT_TYPE, "text/css; charset=utf-8")],
+        ui::LOGIN_CSS,
+    )
+        .into_response()
 }
 
 async fn login_js() -> Response {
-    ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], ui::LOGIN_JS).into_response()
+    (
+        [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+        ui::LOGIN_JS,
+    )
+        .into_response()
 }
 
 #[derive(Deserialize)]
@@ -235,7 +268,9 @@ fn tidy(value: Value, outbox: &std::path::Path) -> Value {
             Value::String(name)
         }
         Value::Array(a) => Value::Array(a.into_iter().map(|v| tidy(v, outbox)).collect()),
-        Value::Object(o) => Value::Object(o.into_iter().map(|(k, v)| (k, tidy(v, outbox))).collect()),
+        Value::Object(o) => {
+            Value::Object(o.into_iter().map(|(k, v)| (k, tidy(v, outbox))).collect())
+        }
         other => other,
     }
 }
@@ -290,7 +325,9 @@ async fn api_cmd(State(web): State<Shared>, Path(name): Path<String>, body: Byte
         .map(|p| web.files.offer(p))
         .collect();
     match reply {
-        Ok(value) => Json(json!({ "ok": tidy(value, &outbox), "downloads": offers })).into_response(),
+        Ok(value) => {
+            Json(json!({ "ok": tidy(value, &outbox), "downloads": offers })).into_response()
+        }
         Err(Failure::Unknown) => {
             json_error(StatusCode::NOT_FOUND, format!("Commande inconnue : {name}"))
         }
@@ -313,7 +350,10 @@ async fn upload(
     let name = name.to_owned();
     match tokio::task::spawn_blocking(move || files.store_upload(&name, &body)).await {
         Ok(Ok(path)) => Json(json!({ "path": path })).into_response(),
-        _ => json_error(StatusCode::INTERNAL_SERVER_ERROR, "Impossible d'enregistrer le fichier."),
+        _ => json_error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Impossible d'enregistrer le fichier.",
+        ),
     }
 }
 
@@ -330,7 +370,13 @@ async fn download(State(web): State<Shared>, Path(token): Path<String>) -> Respo
         .unwrap_or_else(|| "fichier".into());
     let ascii: String = name
         .chars()
-        .map(|c| if c.is_ascii_alphanumeric() || ".-_ ".contains(c) { c } else { '_' })
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || ".-_ ".contains(c) {
+                c
+            } else {
+                '_'
+            }
+        })
         .collect();
     let encoded: String = form_urlencoded::byte_serialize(name.as_bytes()).collect();
     let disposition = format!(
@@ -368,7 +414,6 @@ async fn relay_file(responder: Responder, rest: String, headers: HeaderMap) -> R
         .method(Method::GET)
         .uri(format!("/{rest}"))
         .body(Vec::new())
-        .map(|r| r)
     else {
         return StatusCode::NOT_FOUND.into_response();
     };
@@ -410,7 +455,10 @@ fn base_url(config: &Config, headers: &HeaderMap) -> String {
     };
     let host = get("x-forwarded-host")
         .or_else(|| get("host"))
-        .filter(|h| h.chars().all(|c| c.is_ascii_alphanumeric() || ".-:[]".contains(c)))
+        .filter(|h| {
+            h.chars()
+                .all(|c| c.is_ascii_alphanumeric() || ".-:[]".contains(c))
+        })
         .unwrap_or_else(|| config.listen.to_string());
     let scheme = get("x-forwarded-proto")
         .filter(|s| s == "https" || s == "http")
@@ -433,11 +481,19 @@ async fn torznab_api(
     headers: HeaderMap,
 ) -> Response {
     let Some(key) = web.config.torznab_key.as_deref() else {
-        return xml(StatusCode::NOT_FOUND, torznab::error(910, "Torznab désactivé (VELDRA_TORZNAB_KEY)"), false);
+        return xml(
+            StatusCode::NOT_FOUND,
+            torznab::error(910, "Torznab désactivé (VELDRA_TORZNAB_KEY)"),
+            false,
+        );
     };
     let given = q.get("apikey").map(String::as_str).unwrap_or("");
     if !auth::same_secret(given, key) {
-        return xml(StatusCode::UNAUTHORIZED, torznab::error(100, "Clé API incorrecte"), false);
+        return xml(
+            StatusCode::UNAUTHORIZED,
+            torznab::error(100, "Clé API incorrecte"),
+            false,
+        );
     }
     let base = base_url(&web.config, &headers);
     let t = q.get("t").map(String::as_str).unwrap_or("");
@@ -445,12 +501,24 @@ async fn torznab_api(
         return xml(StatusCode::OK, torznab::caps(&base), false);
     }
     let Some(mode) = torznab::mode(t) else {
-        return xml(StatusCode::BAD_REQUEST, torznab::error(202, "Fonction inconnue"), false);
+        return xml(
+            StatusCode::BAD_REQUEST,
+            torznab::error(202, "Fonction inconnue"),
+            false,
+        );
     };
     let search = torznab::Search::from_params(&q, mode);
     match torznab::search(&search, web.config.torznab_remote).await {
-        Ok(items) => xml(StatusCode::OK, torznab::feed(&base, key, &items, search.offset), true),
-        Err(e) => xml(StatusCode::OK, torznab::error(900, &format!("Veldra : {e}")), false),
+        Ok(items) => xml(
+            StatusCode::OK,
+            torznab::feed(&base, key, &items, search.offset),
+            true,
+        ),
+        Err(e) => xml(
+            StatusCode::OK,
+            torznab::error(900, &format!("Veldra : {e}")),
+            false,
+        ),
     }
 }
 
@@ -486,7 +554,10 @@ async fn port_forward(
         return json_error(StatusCode::NOT_FOUND, "Point désactivé (VELDRA_PF_TOKEN).");
     };
     if !peer.ip().is_loopback() {
-        return json_error(StatusCode::FORBIDDEN, "Réservé à la machine même (gluetun).");
+        return json_error(
+            StatusCode::FORBIDDEN,
+            "Réservé à la machine même (gluetun).",
+        );
     }
     let given = headers
         .get("x-veldra-token")
@@ -507,6 +578,158 @@ async fn port_forward(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tower::ServiceExt;
+
+    fn test_web() -> Shared {
+        let dir = std::env::temp_dir().join(format!("veldra-web-route-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let config = Config {
+            listen: "127.0.0.1:8080".parse().unwrap(),
+            password: Some("mot-de-passe-essai".into()),
+            auth_disabled: false,
+            secure_cookie: false,
+            ui_dir: PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../app/ui"),
+            roots: vec![dir.clone()],
+            work_dir: dir.join("work"),
+            torznab_key: Some("cle-torznab-de-test-123".into()),
+            torznab_remote: false,
+            public_url: None,
+            pf_token: None,
+            download_dir: None,
+            gluetun_url: None,
+            gluetun_apikey: None,
+            updates_off: false,
+        };
+        Arc::new(Web::new(Arc::new(config)))
+    }
+
+    async fn send(web: &Shared, request: http::Request<Body>) -> Response {
+        router(Arc::clone(web)).oneshot(request).await.unwrap()
+    }
+
+    fn get(uri: &str, cookie: Option<&str>) -> http::Request<Body> {
+        let mut b = http::Request::get(uri);
+        if let Some(c) = cookie {
+            b = b.header(header::COOKIE, c);
+        }
+        b.body(Body::empty()).unwrap()
+    }
+
+    #[tokio::test]
+    async fn parcours_de_connexion() {
+        let web = test_web();
+        // Sans session : page de connexion, et refus des commandes.
+        let r = send(&web, get("/", None)).await;
+        assert_eq!(r.status(), StatusCode::SEE_OTHER);
+        assert_eq!(r.headers()[header::LOCATION], "/web/login");
+        let r = send(
+            &web,
+            http::Request::post("/api/cmd/settings_get")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(
+            r.status(),
+            StatusCode::FORBIDDEN,
+            "en-tête X-Veldra-Web exigé"
+        );
+        let r = send(
+            &web,
+            http::Request::post("/api/cmd/settings_get")
+                .header("x-veldra-web", "1")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(r.status(), StatusCode::UNAUTHORIZED);
+        // Connexion.
+        let login = |password: &str| {
+            http::Request::post("/web/login")
+                .header("x-veldra-web", "1")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(format!("{{\"password\":\"{password}\"}}")))
+                .unwrap()
+        };
+        let r = send(&web, login("faux")).await;
+        assert_eq!(r.status(), StatusCode::UNAUTHORIZED);
+        let r = send(&web, login("mot-de-passe-essai")).await;
+        assert_eq!(r.status(), StatusCode::OK);
+        let cookie = r.headers()[header::SET_COOKIE]
+            .to_str()
+            .unwrap()
+            .split(';')
+            .next()
+            .unwrap()
+            .to_owned();
+        assert!(cookie.starts_with("veldra_web="));
+        // Avec session : l'interface, en mode web, avec sa politique de contenu.
+        let r = send(&web, get("/", Some(&cookie))).await;
+        assert_eq!(r.status(), StatusCode::OK);
+        assert!(r.headers().contains_key(header::CONTENT_SECURITY_POLICY));
+        let body = axum::body::to_bytes(r.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        assert!(String::from_utf8_lossy(&body).contains("name=\"veldra-web\""));
+        let r = send(&web, get("/web/info", Some(&cookie))).await;
+        assert_eq!(r.status(), StatusCode::OK);
+        let r = send(&web, get("/js/../../Cargo.toml", Some(&cookie))).await;
+        assert_eq!(r.status(), StatusCode::NOT_FOUND);
+        let r = send(&web, get("/js/web.js", Some(&cookie))).await;
+        assert_eq!(
+            r.headers()[header::CONTENT_TYPE],
+            "text/javascript; charset=utf-8"
+        );
+        // Chemin choisi hors des dossiers autorisés : refusé.
+        let r = send(
+            &web,
+            http::Request::post("/api/cmd/pick_folder")
+                .header("x-veldra-web", "1")
+                .header(header::COOKIE, &cookie)
+                .body(Body::from("{\"__picked\":\"/etc\"}"))
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(r.status(), StatusCode::BAD_REQUEST);
+        // Déconnexion.
+        let r = send(
+            &web,
+            http::Request::post("/web/logout")
+                .header("x-veldra-web", "1")
+                .header(header::COOKIE, &cookie)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(r.status(), StatusCode::OK);
+        let r = send(&web, get("/web/info", Some(&cookie))).await;
+        assert_eq!(r.status(), StatusCode::UNAUTHORIZED);
+    }
+
+    #[tokio::test]
+    async fn torznab_protege_par_cle() {
+        let web = test_web();
+        let r = send(&web, get("/torznab/api?t=caps&apikey=faux", None)).await;
+        assert_eq!(r.status(), StatusCode::UNAUTHORIZED);
+        let r = send(
+            &web,
+            get("/torznab/api?t=caps&apikey=cle-torznab-de-test-123", None),
+        )
+        .await;
+        assert_eq!(r.status(), StatusCode::OK);
+        let body = axum::body::to_bytes(r.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        assert!(String::from_utf8_lossy(&body).contains("<caps>"));
+        let r = send(
+            &web,
+            get("/torznab/dl/0123456789abcdef0123456789abcdef/00", None),
+        )
+        .await;
+        assert_eq!(r.status(), StatusCode::FORBIDDEN);
+        let r = send(&web, get("/favicon.ico", None)).await;
+        assert_eq!(r.status(), StatusCode::OK);
+    }
 
     #[test]
     fn chemins_de_sortie_masques() {

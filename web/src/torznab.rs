@@ -61,7 +61,9 @@ pub fn newznab_cats(category: &str, release: &str) -> Vec<u32> {
     let lower = release.to_lowercase();
     let uhd = ["2160p", "4k", "uhd"].iter().any(|k| lower.contains(k));
     let hd = ["1080p", "720p", "1080i"].iter().any(|k| lower.contains(k));
-    let sd = ["480p", "576p", "dvdrip", "xvid"].iter().any(|k| lower.contains(k));
+    let sd = ["480p", "576p", "dvdrip", "xvid"]
+        .iter()
+        .any(|k| lower.contains(k));
     let sub = |base: u32| {
         if uhd {
             vec![base, base + 45]
@@ -133,7 +135,10 @@ pub fn caps(base: &str) -> String {
         "  <server version=\"1.0\" title=\"Veldra Mesh\" strapline=\"Catalogue pair à pair Veldra Mesh\" url=\"{}/\"/>",
         escape(base)
     );
-    let _ = writeln!(x, "  <limits max=\"{MAX_LIMIT}\" default=\"{DEFAULT_LIMIT}\"/>");
+    let _ = writeln!(
+        x,
+        "  <limits max=\"{MAX_LIMIT}\" default=\"{DEFAULT_LIMIT}\"/>"
+    );
     x.push_str("  <registration available=\"no\" open=\"no\"/>\n");
     x.push_str("  <searching>\n");
     x.push_str("    <search available=\"yes\" supportedParams=\"q\"/>\n");
@@ -143,9 +148,22 @@ pub fn caps(base: &str) -> String {
     x.push_str("    <audio-search available=\"yes\" supportedParams=\"q\"/>\n");
     x.push_str("    <book-search available=\"yes\" supportedParams=\"q\"/>\n");
     x.push_str("  </searching>\n  <categories>\n");
-    let tree: [(u32, &str, &[(u32, &str)]); 6] = [
-        (2000, "Movies", &[(2030, "Movies/SD"), (2040, "Movies/HD"), (2045, "Movies/UHD")]),
-        (5000, "TV", &[(5030, "TV/SD"), (5040, "TV/HD"), (5045, "TV/UHD")]),
+    type Category = (u32, &'static str, &'static [(u32, &'static str)]);
+    let tree: [Category; 6] = [
+        (
+            2000,
+            "Movies",
+            &[
+                (2030, "Movies/SD"),
+                (2040, "Movies/HD"),
+                (2045, "Movies/UHD"),
+            ],
+        ),
+        (
+            5000,
+            "TV",
+            &[(5030, "TV/SD"), (5040, "TV/HD"), (5045, "TV/UHD")],
+        ),
         (3000, "Audio", &[]),
         (7000, "Books", &[(7020, "Books/EBook")]),
         (4000, "PC", &[(4050, "PC/Games")]),
@@ -192,7 +210,10 @@ pub fn parse_episode(name: &str) -> (Option<u16>, Option<u16>) {
             .take_while(|&i| b[i].is_ascii_digit())
             .last()
             .map_or(from, |i| i + 1);
-        let value = std::str::from_utf8(&b[from..end]).ok()?.parse::<u16>().ok()?;
+        let value = std::str::from_utf8(&b[from..end])
+            .ok()?
+            .parse::<u16>()
+            .ok()?;
         Some((value, end))
     };
     let boundary = |i: usize| i == 0 || !b[i - 1].is_ascii_alphanumeric();
@@ -204,7 +225,10 @@ pub fn parse_episode(name: &str) -> (Option<u16>, Option<u16>) {
             if let Some((season, end)) = digits(i + 1, 2) {
                 if end < b.len() && b[end].eq_ignore_ascii_case(&b'e') {
                     if let Some((ep, after)) = digits(end + 1, 3) {
-                        if after == b.len() || !b[after].is_ascii_alphanumeric() || b[after].eq_ignore_ascii_case(&b'e') {
+                        if after == b.len()
+                            || !b[after].is_ascii_alphanumeric()
+                            || b[after].eq_ignore_ascii_case(&b'e')
+                        {
                             return (Some(season), Some(ep));
                         }
                     }
@@ -407,7 +431,9 @@ pub async fn search(s: &Search, remote: bool) -> Result<Vec<Item>, String> {
     } else {
         (s.query.trim().to_owned(), None)
     };
-    let single = (categories.len() == 1).then(|| categories.iter().next().copied()).flatten();
+    let single = (categories.len() == 1)
+        .then(|| categories.iter().next().copied())
+        .flatten();
     // Filtres appliqués après coup : on lit plus large.
     let filtering = s.season.is_some() || year.is_some() || categories.len() > 1;
     let want = s.limit;
@@ -592,11 +618,19 @@ pub fn feed(base: &str, key: &str, items: &[Item], offset: u32) -> String {
          <rss version=\"2.0\" xmlns:atom=\"http://www.w3.org/2005/Atom\" xmlns:torznab=\"http://torznab.com/schemas/2015/feed\">\n\
          <channel>\n",
     );
-    let _ = writeln!(x, "<atom:link href=\"{}/torznab/api\" rel=\"self\" type=\"application/rss+xml\"/>", escape(base));
+    let _ = writeln!(
+        x,
+        "<atom:link href=\"{}/torznab/api\" rel=\"self\" type=\"application/rss+xml\"/>",
+        escape(base)
+    );
     x.push_str("<title>Veldra Mesh</title>\n<description>Catalogue pair à pair Veldra Mesh</description>\n");
     let _ = writeln!(x, "<link>{}/</link>", escape(base));
     x.push_str("<language>fr-fr</language>\n<category>search</category>\n");
-    let _ = writeln!(x, "<torznab:response offset=\"{offset}\" total=\"{}\"/>", items.len());
+    let _ = writeln!(
+        x,
+        "<torznab:response offset=\"{offset}\" total=\"{}\"/>",
+        items.len()
+    );
     for it in items {
         let link = format!(
             "{base}/torznab/dl/{}/{}",
@@ -614,7 +648,11 @@ pub fn feed(base: &str, key: &str, items: &[Item], offset: u32) -> String {
         }
         let _ = writeln!(x, "  <size>{}</size>", it.size);
         if !it.description.is_empty() {
-            let _ = writeln!(x, "  <description>{}</description>", escape(&it.description));
+            let _ = writeln!(
+                x,
+                "  <description>{}</description>",
+                escape(&it.description)
+            );
         }
         let _ = writeln!(
             x,
@@ -650,7 +688,11 @@ pub fn feed(base: &str, key: &str, items: &[Item], offset: u32) -> String {
         if let Some(e) = it.episode {
             attr(&mut x, "episode", &e.to_string());
         }
-        if let Some(t) = it.tmdb.as_deref().filter(|t| t.bytes().all(|b| b.is_ascii_digit())) {
+        if let Some(t) = it
+            .tmdb
+            .as_deref()
+            .filter(|t| t.bytes().all(|b| b.is_ascii_digit()))
+        {
             attr(&mut x, "tmdbid", t);
         }
         if let Some(i) = it.imdb.as_deref() {
@@ -681,7 +723,11 @@ pub fn mode(t: &str) -> Option<Mode> {
 }
 
 /// Fiche d'un lien de téléchargement signé, et son magnet.
-pub async fn magnet_of(key: &str, id: &str, signature: &str) -> Result<String, (u16, &'static str)> {
+pub async fn magnet_of(
+    key: &str,
+    id: &str,
+    signature: &str,
+) -> Result<String, (u16, &'static str)> {
     if !is_fiche_id(id) {
         return Err((404, "Fiche introuvable."));
     }
@@ -704,7 +750,10 @@ mod tests {
 
     #[test]
     fn categories() {
-        assert_eq!(newznab_cats("film", "Dune.2021.2160p.WEB-DL"), vec![2000, 2045]);
+        assert_eq!(
+            newznab_cats("film", "Dune.2021.2160p.WEB-DL"),
+            vec![2000, 2045]
+        );
         assert_eq!(newznab_cats("serie", "Show.S01E02.1080p"), vec![5000, 5040]);
         assert_eq!(newznab_cats("serie", "Show S01E02"), vec![5000]);
         assert_eq!(newznab_cats("jeu", ""), vec![4000, 4050]);
@@ -721,7 +770,10 @@ mod tests {
             infohash(m).as_deref(),
             Some("abcdef0123456789abcdef0123456789abcdef01")
         );
-        assert_eq!(magnet_param(m, "dn").as_deref(), Some("Night of the Living Dead"));
+        assert_eq!(
+            magnet_param(m, "dn").as_deref(),
+            Some("Night of the Living Dead")
+        );
         // Même empreinte en base32.
         let b32 = "magnet:?xt=urn:btih:VPG66AJDIVTYTK6N54ASGRLHRGV433YB";
         assert_eq!(
@@ -734,7 +786,10 @@ mod tests {
     #[test]
     fn annee_en_fin_de_recherche() {
         assert_eq!(split_year("Dune 2021"), ("Dune".into(), Some(2021)));
-        assert_eq!(split_year("Blade Runner (1982)"), ("Blade Runner".into(), Some(1982)));
+        assert_eq!(
+            split_year("Blade Runner (1982)"),
+            ("Blade Runner".into(), Some(1982))
+        );
         assert_eq!(split_year("1917"), ("1917".into(), None));
         assert_eq!(split_year("Apollo 13"), ("Apollo 13".into(), None));
     }
@@ -748,7 +803,10 @@ mod tests {
             "Breaking Bad S01E02 1080p MULTI"
         );
         let body = json!({"details": {"torrent": "Breaking.Bad.S01E02.720p.WEB"}});
-        assert_eq!(release_title(&summary, &body, ""), "Breaking.Bad.S01E02.720p.WEB");
+        assert_eq!(
+            release_title(&summary, &body, ""),
+            "Breaking.Bad.S01E02.720p.WEB"
+        );
         let body = json!({"details": {}});
         assert_eq!(
             release_title(&summary, &body, "magnet:?xt=urn:btih:x&dn=BB.S01E02"),
@@ -780,7 +838,10 @@ mod tests {
         assert!(xml.contains("name=\"seeders\" value=\"4\""));
         assert!(xml.contains("name=\"imdb\" value=\"0133093\""));
         assert!(xml.contains("<pubDate>Sat, 06 Dec 2025 20:37:17 +0000</pubDate>"));
-        assert!(!xml.contains("cle-de-test"), "la clé ne doit pas apparaître");
+        assert!(
+            !xml.contains("cle-de-test"),
+            "la clé ne doit pas apparaître"
+        );
         let caps = caps("http://veldra:8080");
         assert!(caps.contains("tv-search available=\"yes\" supportedParams=\"q,season,ep\""));
         assert!(error(100, "Clé \"API\"").contains("&quot;"));
@@ -817,6 +878,9 @@ mod tests {
     fn signature_des_liens() {
         let sig = link_signature("cle", "0123456789abcdef0123456789abcdef");
         assert_eq!(sig.len(), 32);
-        assert_ne!(sig, link_signature("autre", "0123456789abcdef0123456789abcdef"));
+        assert_ne!(
+            sig,
+            link_signature("autre", "0123456789abcdef0123456789abcdef")
+        );
     }
 }

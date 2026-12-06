@@ -55,11 +55,9 @@ impl<'r, T: Send + Sync + 'static> State<'r, T> {
 
 impl<T: Send + Sync + 'static> Clone for State<'_, T> {
     fn clone(&self) -> Self {
-        *self
+        Self(self.0)
     }
 }
-
-impl<T: Send + Sync + 'static> Copy for State<'_, T> {}
 
 impl<T: Send + Sync + 'static> Deref for State<'_, T> {
     type Target = T;
@@ -211,7 +209,10 @@ pub mod dialog {
                 ..Request::default()
             });
             let picked = app.dialog().file().blocking_pick_folder().unwrap();
-            assert_eq!(picked.into_path().unwrap(), PathBuf::from("/downloads/films"));
+            assert_eq!(
+                picked.into_path().unwrap(),
+                PathBuf::from("/downloads/films")
+            );
             let saved = app
                 .dialog()
                 .file()

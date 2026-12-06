@@ -95,6 +95,7 @@ mod trailer {
 // Le service web.
 mod auth;
 mod config;
+#[rustfmt::skip]
 mod dispatch;
 mod files;
 mod overrides;
@@ -168,8 +169,7 @@ async fn shutdown() {
     };
     #[cfg(unix)]
     let term = async {
-        if let Ok(mut s) =
-            tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+        if let Ok(mut s) = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
         {
             s.recv().await;
         }
@@ -220,7 +220,9 @@ async fn apply_startup_settings(config: Arc<Config>) {
             .unwrap_or_default();
         if source != "aucune" {
             match proxy::maj_set_source("aucune".into()).await {
-                Ok(_) => eprintln!("veldra-web : mises à jour du service désactivées (VELDRA_UPDATES=off)"),
+                Ok(_) => eprintln!(
+                    "veldra-web : mises à jour du service désactivées (VELDRA_UPDATES=off)"
+                ),
                 Err(e) => eprintln!("veldra-web : mises à jour non désactivées ({e})"),
             }
         }

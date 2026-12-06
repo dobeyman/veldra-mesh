@@ -126,7 +126,10 @@ mod tests {
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            let mode = std::fs::metadata(dir.join("secrets.json")).unwrap().permissions().mode();
+            let mode = std::fs::metadata(dir.join("secrets.json"))
+                .unwrap()
+                .permissions()
+                .mode();
             assert_eq!(mode & 0o077, 0, "le fichier de secrets doit rester privé");
         }
         let _ = std::fs::remove_dir_all(&dir);

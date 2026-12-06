@@ -97,9 +97,15 @@ pub async fn serve(ui_dir: &Path, path: &str) -> Response {
         header::CONTENT_TYPE,
         content_type(&full).parse().expect("type valide"),
     );
-    headers.insert(header::CACHE_CONTROL, "no-cache".parse().expect("valeur valide"));
+    headers.insert(
+        header::CACHE_CONTROL,
+        "no-cache".parse().expect("valeur valide"),
+    );
     if content_type(&full).starts_with("text/html") {
-        headers.insert(header::CONTENT_SECURITY_POLICY, CSP.parse().expect("valeur valide"));
+        headers.insert(
+            header::CONTENT_SECURITY_POLICY,
+            CSP.parse().expect("valeur valide"),
+        );
     }
     response
 }

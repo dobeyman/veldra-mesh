@@ -94,6 +94,8 @@ def generate() -> str:
         "// @generated par web/tools/gen_dispatch.py : ne pas modifier à la main.",
         "//! Aiguillage des commandes de l'appli (mêmes noms que l'appli de bureau).",
         "",
+        "#![allow(clippy::redundant_closure)]",
+        "",
         "use serde_json::Value;",
         "",
         "use crate::rpc::{arg, blocking, plain, res, Cx, Failure, Reply};",
