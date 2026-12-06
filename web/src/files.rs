@@ -100,11 +100,25 @@ impl Files {
         self.work_dir.join("sortie").join(request_id)
     }
 
+    fn uploads_dir(&self) -> PathBuf {
+        self.work_dir.join("envois")
+    }
+
+    /// Chemin choisi dans le navigateur : un dossier parcourable, ou un
+    /// fichier envoyé. Rien d'autre (l'interface ne propose que ceux-là).
+    pub fn picked(&self, path: &Path) -> Option<PathBuf> {
+        let clean = normalized(path)?;
+        let uploads = normalized(&self.uploads_dir())?;
+        if clean.starts_with(&uploads) && clean != uploads {
+            return Some(clean);
+        }
+        self.allowed(&clean)
+    }
+
     /// Range un fichier envoyé par le navigateur ; renvoie son chemin.
     pub fn store_upload(&self, name: &str, bytes: &[u8]) -> std::io::Result<PathBuf> {
         let dir = self
-            .work_dir
-            .join("envois")
+            .uploads_dir()
             .join(crate::auth::random_token().get(..16).unwrap_or("x"));
         std::fs::create_dir_all(&dir)?;
         let path = dir.join(safe_name(name));
@@ -270,6 +284,13 @@ mod tests {
         let top = files.list(None, false).unwrap();
         assert_eq!(top.parent, None, "on ne remonte pas au-dessus d'une racine");
         assert!(files.list(Some("/etc"), false).is_err());
+        // Choix venus du navigateur : dossiers autorisés et fichiers envoyés.
+        assert!(files.picked(&root.join("films")).is_some());
+        let sent = files.store_upload("a.torrent", b"d8:announce0:e").unwrap();
+        assert_eq!(files.picked(&sent), Some(sent.clone()));
+        let sneaky = root.join(".work/envois/x/../../../../etc/passwd");
+        assert!(files.picked(&sneaky).is_none());
+        assert!(files.picked(Path::new("/etc/passwd")).is_none());
         let _ = std::fs::remove_dir_all(root);
     }
 }

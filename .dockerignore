@@ -1,0 +1,11 @@
+# Image Docker (docker/Dockerfile) : le dossier .git reste dans le contexte,
+# la version et le numéro de build en sont tirés.
+target/
+**/node_modules/
+docker/data/
+docker/downloads/
+docker/partages/
+docker/gluetun/
+docker/prowlarr/
+docker/.env
+*.log

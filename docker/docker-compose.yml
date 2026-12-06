@@ -1,0 +1,114 @@
+# Veldra Mesh sur un serveur, tout le trafic derrière gluetun (ProtonVPN).
+# Mode d'emploi : web/README.md. En bref :
+#   cp .env.example .env   # puis remplir .env
+#   mkdir -p data downloads partages gluetun && sudo chown 1000:1000 data downloads partages
+#   docker compose up -d --build
+#
+# Tu as déjà un gluetun ? Garde le tien : ajoute-lui les variables
+# VPN_PORT_FORWARDING / PORT_FORWARD_ONLY / HTTP_CONTROL_SERVER_AUTH_DEFAULT_ROLE
+# et le port 8080, supprime le service gluetun ci-dessous, et remplace
+# `network_mode: "service:gluetun"` par `network_mode: "container:gluetun"`
+# s'il vit dans un autre fichier compose.
+
+name: veldra
+
+services:
+  gluetun:
+    image: qmcgaw/gluetun:v3
+    container_name: gluetun
+    cap_add:
+      - NET_ADMIN
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    environment:
+      VPN_SERVICE_PROVIDER: protonvpn
+      VPN_TYPE: wireguard
+      # Clé de la configuration WireGuard générée sur account.protonvpn.com,
+      # avec l'option « NAT-PMP (Port Forwarding) » cochée.
+      WIREGUARD_PRIVATE_KEY: ${WIREGUARD_PRIVATE_KEY:?définis WIREGUARD_PRIVATE_KEY dans .env}
+      SERVER_COUNTRIES: ${SERVER_COUNTRIES:-Switzerland}
+      # Port redirigé (offre payante ProtonVPN) : un port, qui change parfois.
+      VPN_PORT_FORWARDING: "on"
+      PORT_FORWARD_ONLY: "on"
+      # Serveur de contrôle (127.0.0.1:8000, jamais publié) protégé par une
+      # clé : veldra-web y lit le port redirigé.
+      HTTP_CONTROL_SERVER_AUTH_DEFAULT_ROLE: '{"auth":"apikey","apikey":"${GLUETUN_APIKEY:?définis GLUETUN_APIKEY dans .env}"}'
+      TZ: ${TZ:-Europe/Paris}
+    volumes:
+      - ./gluetun:/gluetun
+    ports:
+      # Interface web et Torznab de Veldra (veldra-web). Pour ne l'ouvrir
+      # qu'au réseau local : "192.168.1.10:8080:8080/tcp".
+      - "${VELDRA_WEB_PORT:-8080}:8080/tcp"
+      # Prowlarr, s'il tourne lui aussi derrière gluetun (voir plus bas).
+      # - "9696:9696/tcp"
+    restart: unless-stopped
+
+  # Le nœud Veldra : DHT, catalogue, moteur torrent, API locale.
+  veldrad:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    # Image publiée par le workflow du fork : VELDRA_IMAGE dans .env, puis
+    # `docker compose pull && docker compose up -d --no-build`.
+    image: ${VELDRA_IMAGE:-veldra-mesh-web:local}
+    network_mode: "service:gluetun"
+    depends_on:
+      gluetun:
+        condition: service_healthy
+    user: "${PUID:-1000}:${PGID:-1000}"
+    command: ["veldrad", "run"]
+    volumes:
+      - ./data:/data
+      - ${DOWNLOADS_DIR:-./downloads}:/downloads
+      - ${SHARES_DIR:-./partages}:/partages
+    healthcheck:
+      test: ["CMD", "veldrad", "status"]
+      interval: 60s
+      timeout: 15s
+      start_period: 180s
+    # Le service s'arrête pour relire ses ports (port redirigé changé) :
+    # Docker le relance aussitôt.
+    restart: unless-stopped
+
+  # Interface web, Torznab, et suivi du port redirigé par gluetun.
+  veldra-web:
+    image: ${VELDRA_IMAGE:-veldra-mesh-web:local}
+    network_mode: "service:gluetun"
+    depends_on:
+      veldrad:
+        condition: service_started
+    user: "${PUID:-1000}:${PGID:-1000}"
+    command: ["veldra-web"]
+    environment:
+      VELDRA_WEB_PASSWORD: ${VELDRA_WEB_PASSWORD:?définis VELDRA_WEB_PASSWORD dans .env}
+      VELDRA_TORZNAB_KEY: ${VELDRA_TORZNAB_KEY:?définis VELDRA_TORZNAB_KEY dans .env}
+      VELDRA_GLUETUN_URL: http://127.0.0.1:8000
+      VELDRA_GLUETUN_APIKEY: ${GLUETUN_APIKEY}
+      # Derrière un proxy HTTPS : VELDRA_WEB_SECURE_COOKIE=1 et
+      # VELDRA_WEB_PUBLIC_URL=https://veldra.exemple.fr
+      VELDRA_WEB_SECURE_COOKIE: ${VELDRA_WEB_SECURE_COOKIE:-0}
+    volumes:
+      - ./data:/data
+      # Seulement parcourus (choix d'un dossier à partager, etc.).
+      - ${DOWNLOADS_DIR:-./downloads}:/downloads:ro
+      - ${SHARES_DIR:-./partages}:/partages:ro
+    healthcheck:
+      test: ["CMD", "veldra-web", "healthcheck"]
+      interval: 60s
+      timeout: 10s
+      start_period: 30s
+    restart: unless-stopped
+
+  # Prowlarr dans le même tunnel (facultatif : garde le tien si tu en as un).
+  # Dans Prowlarr, l'indexeur Veldra est alors http://localhost:8080/torznab
+  # prowlarr:
+  #   image: lscr.io/linuxserver/prowlarr:latest
+  #   network_mode: "service:gluetun"
+  #   environment:
+  #     PUID: ${PUID:-1000}
+  #     PGID: ${PGID:-1000}
+  #     TZ: ${TZ:-Europe/Paris}
+  #   volumes:
+  #     - ./prowlarr:/config
+  #   restart: unless-stopped

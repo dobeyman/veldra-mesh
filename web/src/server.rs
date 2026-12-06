@@ -251,12 +251,21 @@ async fn api_cmd(State(web): State<Shared>, Path(name): Path<String>, body: Byte
         }
     };
     // Fichier ou dossier choisi dans le navigateur (voir app/ui/js/web.js).
-    let picked = args
-        .get("__picked")
-        .and_then(Value::as_str)
-        .filter(|p| !p.contains('\0'))
-        .map(PathBuf::from)
-        .filter(|p| p.is_absolute());
+    let picked = match args.get("__picked").and_then(Value::as_str) {
+        None => None,
+        Some(p) => match (!p.contains('\0'))
+            .then(|| web.files.picked(std::path::Path::new(p)))
+            .flatten()
+        {
+            Some(path) => Some(path),
+            None => {
+                return json_error(
+                    StatusCode::BAD_REQUEST,
+                    "Ce chemin n'est pas dans les dossiers autorisés (VELDRA_WEB_ROOTS).",
+                )
+            }
+        },
+    };
     let request_id: String = auth::random_token().chars().take(24).collect();
     let outbox = web.files.outbox(&request_id);
     let app = tauri::AppHandle::new(tauri::Request {
