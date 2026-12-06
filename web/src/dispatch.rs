@@ -46,6 +46,7 @@ pub const COMMANDS: &[&str] = &[
     "shares_list",
     "shares_torrents",
     "shares_torrent_private",
+    "shares_folders",
     "seedbox_get",
     "seedbox_save",
     "seedbox_forget",
@@ -323,6 +324,10 @@ pub async fn dispatch(name: &str, args: Value, cx: &Cx) -> Reply {
         "shares_torrent_private" => {
             let a_path = arg(&args, "path")?;
             res(crate::proxy::shares_torrent_private(a_path).await)
+        }
+        "shares_folders" => {
+            let a_path = arg(&args, "path")?;
+            res(crate::proxy::shares_folders(a_path).await)
         }
         "seedbox_get" => {
             res(crate::seedbox::seedbox_get().await)
