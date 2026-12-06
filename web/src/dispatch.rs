@@ -120,6 +120,11 @@ pub const COMMANDS: &[&str] = &[
     "direct_messages",
     "direct_send",
     "torrent_preview",
+    "fiche_chat",
+    "fiche_chat_send",
+    "chat_hidden",
+    "chat_hide",
+    "chat_unhide",
     "creator_write",
     "creator_inbox",
     "boutique_list",
@@ -610,6 +615,30 @@ pub async fn dispatch(name: &str, args: Value, cx: &Cx) -> Reply {
         "torrent_preview" => {
             let a_data = arg(&args, "data")?;
             res(crate::messaging::torrent_preview(a_data).await)
+        }
+        "fiche_chat" => {
+            let a_id = arg(&args, "id")?;
+            let a_state = cx.state();
+            res(crate::messaging::fiche_chat(a_id, a_state).await)
+        }
+        "fiche_chat_send" => {
+            let a_id = arg(&args, "id")?;
+            let a_text = arg(&args, "text")?;
+            let a_reply_to = arg(&args, "replyTo")?;
+            let a_state = cx.state();
+            res(crate::messaging::fiche_chat_send(a_id, a_text, a_reply_to, a_state).await)
+        }
+        "chat_hidden" => {
+            res(crate::messaging::chat_hidden().await)
+        }
+        "chat_hide" => {
+            let a_user = arg(&args, "user")?;
+            let a_pseudo = arg(&args, "pseudo")?;
+            res(crate::messaging::chat_hide(a_user, a_pseudo).await)
+        }
+        "chat_unhide" => {
+            let a_user = arg(&args, "user")?;
+            res(crate::messaging::chat_unhide(a_user).await)
         }
         "creator_write" => {
             let a_text = arg(&args, "text")?;
