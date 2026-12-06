@@ -149,8 +149,8 @@ async fn run(config: Config) -> std::io::Result<()> {
     config.describe();
     let web = Arc::new(server::Web::new(Arc::clone(&config)));
     files::start_cleanup(Arc::clone(&web.files));
-    // Réglages imposés par l'environnement (dossier de téléchargement…),
-    // appliqués dès que le service répond.
+    // Réglages imposés par l'environnement (dossier de téléchargement,
+    // mises à jour), appliqués dès que le service répond.
     tokio::spawn(apply_startup_settings(Arc::clone(&config)));
     let listener = tokio::net::TcpListener::bind(config.listen).await?;
     eprintln!("veldra-web : à l'écoute sur http://{}", config.listen);
@@ -183,26 +183,46 @@ async fn shutdown() {
     eprintln!("veldra-web : arrêt");
 }
 
-/// Applique `VELDRA_DOWNLOAD_DIR` aux réglages du service quand il répond.
+/// Réglages imposés par l'environnement, appliqués dès que le service
+/// répond : dossier de téléchargement, mises à jour désactivées.
 async fn apply_startup_settings(config: Arc<Config>) {
-    let Some(dir) = config.download_dir.clone() else {
+    if config.download_dir.is_none() && !config.updates_off {
         return;
-    };
+    }
+    let mut settings = None;
     for _ in 0..360 {
         match proxy::service("GET", "/v1/settings".into(), None).await {
-            Ok(mut settings) => {
-                let wanted = dir.to_string_lossy().into_owned();
-                if settings["download_dir"].as_str() == Some(wanted.as_str()) {
-                    return;
-                }
-                settings["download_dir"] = serde_json::Value::String(wanted.clone());
-                match proxy::service("PUT", "/v1/settings".into(), Some(settings)).await {
-                    Ok(_) => eprintln!("veldra-web : dossier de téléchargement réglé sur {wanted}"),
-                    Err(e) => eprintln!("veldra-web : dossier de téléchargement non réglé ({e})"),
-                }
-                return;
+            Ok(s) => {
+                settings = Some(s);
+                break;
             }
             Err(_) => tokio::time::sleep(Duration::from_secs(5)).await,
+        }
+    }
+    let Some(mut settings) = settings else {
+        return;
+    };
+    if let Some(dir) = &config.download_dir {
+        let wanted = dir.to_string_lossy().into_owned();
+        if settings["download_dir"].as_str() != Some(wanted.as_str()) {
+            settings["download_dir"] = serde_json::Value::String(wanted.clone());
+            match proxy::service("PUT", "/v1/settings".into(), Some(settings)).await {
+                Ok(_) => eprintln!("veldra-web : dossier de téléchargement réglé sur {wanted}"),
+                Err(e) => eprintln!("veldra-web : dossier de téléchargement non réglé ({e})"),
+            }
+        }
+    }
+    if config.updates_off {
+        let current = proxy::maj_status().await.ok();
+        let source = current
+            .as_ref()
+            .and_then(|s| s["source"].as_str())
+            .unwrap_or_default();
+        if source != "aucune" {
+            match proxy::maj_set_source("aucune".into()).await {
+                Ok(_) => eprintln!("veldra-web : mises à jour du service désactivées (VELDRA_UPDATES=off)"),
+                Err(e) => eprintln!("veldra-web : mises à jour non désactivées ({e})"),
+            }
         }
     }
 }

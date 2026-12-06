@@ -173,6 +173,61 @@ pub fn link_signature(key: &str, id: &str) -> String {
     hex::encode(&digest[..16])
 }
 
+/// Corps d'une fiche détaillée : aplati au premier niveau par le service
+/// (`#[serde(flatten)]`), ou sous `body` selon les versions.
+fn fiche_body(detail: &Value) -> &Value {
+    if detail.get("body").is_some_and(Value::is_object) {
+        &detail["body"]
+    } else {
+        detail
+    }
+}
+
+/// Saison et épisode lus dans un nom de release : « S01E02 », « S01 »,
+/// « 1x02 ».
+pub fn parse_episode(name: &str) -> (Option<u16>, Option<u16>) {
+    let b = name.as_bytes();
+    let digits = |from: usize, max: usize| {
+        let end = (from..b.len().min(from + max))
+            .take_while(|&i| b[i].is_ascii_digit())
+            .last()
+            .map_or(from, |i| i + 1);
+        let value = std::str::from_utf8(&b[from..end]).ok()?.parse::<u16>().ok()?;
+        Some((value, end))
+    };
+    let boundary = |i: usize| i == 0 || !b[i - 1].is_ascii_alphanumeric();
+    for i in 0..b.len() {
+        if !boundary(i) {
+            continue;
+        }
+        if b[i].eq_ignore_ascii_case(&b's') {
+            if let Some((season, end)) = digits(i + 1, 2) {
+                if end < b.len() && b[end].eq_ignore_ascii_case(&b'e') {
+                    if let Some((ep, after)) = digits(end + 1, 3) {
+                        if after == b.len() || !b[after].is_ascii_alphanumeric() || b[after].eq_ignore_ascii_case(&b'e') {
+                            return (Some(season), Some(ep));
+                        }
+                    }
+                } else if end == b.len() || !b[end].is_ascii_alphanumeric() {
+                    return (Some(season), None);
+                }
+            }
+        }
+        if b[i].is_ascii_digit() {
+            if let Some((season, end)) = digits(i, 2) {
+                if end < b.len() && b[end].eq_ignore_ascii_case(&b'x') {
+                    if let Some((ep, after)) = digits(end + 1, 3) {
+                        if after == b.len() || !b[after].is_ascii_alphanumeric() {
+                            return (Some(season), Some(ep));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    (None, None)
+}
+
 fn is_fiche_id(id: &str) -> bool {
     id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit())
 }
@@ -299,6 +354,17 @@ pub struct Item {
     pub imdb: Option<String>,
     pub season: Option<u16>,
     pub episode: Option<u16>,
+    /// Année de la fiche, ou années possibles lues dans le nom du torrent.
+    pub years: Vec<u16>,
+}
+
+/// Années plausibles (1900–2100) écrites dans un nom de release.
+pub fn years_in(name: &str) -> Vec<u16> {
+    name.split(|c: char| !c.is_ascii_digit())
+        .filter(|tok| tok.len() == 4)
+        .filter_map(|tok| tok.parse::<u16>().ok())
+        .filter(|y| (1900..=2100).contains(y))
+        .collect()
 }
 
 /// Lit le titre « de release » d'une fiche : nom du torrent, sinon titre.
@@ -379,25 +445,29 @@ pub async fn search(s: &Search, remote: bool) -> Result<Vec<Item>, String> {
             let cat = it["category"].as_str().unwrap_or("");
             categories.is_empty() || categories.contains(cat)
         })
+        .collect();
+    let items: Vec<Item> = details(summaries)
+        .await
+        .into_iter()
+        .filter(|it| match year {
+            // Année de la fiche, sinon celles lues dans le nom du torrent ;
+            // sans année connue, on garde.
+            Some(y) if !it.years.is_empty() => it.years.iter().any(|fy| fy.abs_diff(y) <= 1),
+            _ => true,
+        })
         .filter(|it| {
             let Some(season) = s.season else { return true };
-            let ep = &it["episode"];
-            if ep["season"].as_u64() != Some(u64::from(season)) {
+            if it.season != Some(season) {
                 return false;
             }
             match s.episode {
-                Some(e) => ep["episode"].as_u64() == Some(u64::from(e)),
+                Some(e) => it.episode == Some(e),
                 // Recherche de saison : packs et épisodes de la saison.
                 None => true,
             }
         })
-        .filter(|it| match (year, it["year"].as_u64()) {
-            (Some(y), Some(fy)) => fy.abs_diff(u64::from(y)) <= 1,
-            _ => true,
-        })
         .take(want as usize)
         .collect();
-    let items = details(summaries).await;
     Ok(with_seeders(items).await)
 }
 
@@ -416,15 +486,21 @@ async fn details(summaries: Vec<Value>) -> Vec<Item> {
             let detail = service("GET", format!("/v1/catalogue/fiche/{id}"), None)
                 .await
                 .ok()?;
-            let body = &detail["body"];
+            let body = fiche_body(&detail);
             let magnet = body["magnet"].as_str()?.to_owned();
             if !magnet.starts_with("magnet:?") {
                 return None;
             }
             let ids = &body["external_ids"];
+            let title = release_title(&summary, body, &magnet);
+            let (parsed_season, parsed_episode) = parse_episode(&title);
+            let years = match summary["year"].as_u64().and_then(|y| u16::try_from(y).ok()) {
+                Some(y) => vec![y],
+                None => years_in(&title),
+            };
             let item = Item {
                 id: detail["id"].as_str().unwrap_or(&id).to_owned(),
-                title: release_title(&summary, body, &magnet),
+                title,
                 category: summary["category"].as_str().unwrap_or("autre").to_owned(),
                 size: body["size_bytes"]
                     .as_u64()
@@ -442,12 +518,15 @@ async fn details(summaries: Vec<Value>) -> Vec<Item> {
                 seeders: (summary["origin"] == "archive").then_some(1),
                 tmdb: ids["tmdb"].as_str().map(str::to_owned),
                 imdb: ids["imdb"].as_str().map(str::to_owned),
+                years,
                 season: summary["episode"]["season"]
                     .as_u64()
-                    .and_then(|v| u16::try_from(v).ok()),
+                    .and_then(|v| u16::try_from(v).ok())
+                    .or(parsed_season),
                 episode: summary["episode"]["episode"]
                     .as_u64()
-                    .and_then(|v| u16::try_from(v).ok()),
+                    .and_then(|v| u16::try_from(v).ok())
+                    .or(parsed_episode),
             };
             Some((rank, item))
         });
@@ -612,7 +691,7 @@ pub async fn magnet_of(key: &str, id: &str, signature: &str) -> Result<String, (
     let detail = service("GET", format!("/v1/catalogue/fiche/{id}"), None)
         .await
         .map_err(|_| (502, "Le service Veldra ne répond pas."))?;
-    detail["body"]["magnet"]
+    fiche_body(&detail)["magnet"]
         .as_str()
         .filter(|m| m.starts_with("magnet:?"))
         .map(str::to_owned)
@@ -693,6 +772,7 @@ mod tests {
             imdb: Some("tt0133093".into()),
             season: None,
             episode: None,
+            years: vec![1999],
         }];
         let xml = feed("http://veldra:8080", "cle-de-test-assez-longue", &items, 0);
         assert!(xml.contains("<title>Night &amp; Day &lt;1080p&gt;</title>"));
@@ -704,6 +784,33 @@ mod tests {
         let caps = caps("http://veldra:8080");
         assert!(caps.contains("tv-search available=\"yes\" supportedParams=\"q,season,ep\""));
         assert!(error(100, "Clé \"API\"").contains("&quot;"));
+    }
+
+    #[test]
+    fn episodes() {
+        assert_eq!(parse_episode("Show.S01E02.1080p"), (Some(1), Some(2)));
+        assert_eq!(parse_episode("show s3e14 x"), (Some(3), Some(14)));
+        assert_eq!(parse_episode("Show.S02.Complete.720p"), (Some(2), None));
+        assert_eq!(parse_episode("Show.S01E01E02"), (Some(1), Some(1)));
+        assert_eq!(parse_episode("Show 1x05 HDTV"), (Some(1), Some(5)));
+        assert_eq!(parse_episode("Dune.2021.2160p"), (None, None));
+        assert_eq!(parse_episode("Shoes.S1.Fake"), (Some(1), None));
+        assert_eq!(parse_episode("MS01E02"), (None, None));
+    }
+
+    #[test]
+    fn annees_du_nom() {
+        assert_eq!(years_in("Dune.2021.2160p"), vec![2021]);
+        assert_eq!(years_in("1917.2019.1080p"), vec![1917, 2019]);
+        assert!(years_in("Show.S01E02.1080p").is_empty());
+    }
+
+    #[test]
+    fn corps_de_fiche() {
+        let flat = json!({"id": "x", "magnet": "magnet:?a"});
+        assert_eq!(fiche_body(&flat)["magnet"], "magnet:?a");
+        let nested = json!({"id": "x", "body": {"magnet": "magnet:?b"}});
+        assert_eq!(fiche_body(&nested)["magnet"], "magnet:?b");
     }
 
     #[test]

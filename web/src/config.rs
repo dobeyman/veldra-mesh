@@ -38,6 +38,10 @@ pub struct Config {
     pub gluetun_url: Option<String>,
     /// Clé d'API de ce serveur de contrôle (`VELDRA_GLUETUN_APIKEY`).
     pub gluetun_apikey: Option<String>,
+    /// `VELDRA_UPDATES=off` : mises à jour du service désactivées (l'image
+    /// Docker se met à jour à la place ; un binaire du fork ne doit pas être
+    /// remplacé par la version officielle).
+    pub updates_off: bool,
 }
 
 fn var(name: &str) -> Option<String> {
@@ -147,6 +151,7 @@ impl Config {
             download_dir,
             gluetun_url,
             gluetun_apikey: var("VELDRA_GLUETUN_APIKEY"),
+            updates_off: !flag("VELDRA_UPDATES", true),
         })
     }
 

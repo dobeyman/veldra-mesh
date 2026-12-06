@@ -72,6 +72,7 @@ pub fn router(web: Shared) -> Router {
         .route("/web/login.css", get(login_css))
         .route("/web/login.js", get(login_js))
         .route("/healthz", get(healthz))
+        .route("/favicon.ico", get(favicon))
         .route("/torznab/api", get(torznab_api))
         .route("/torznab/dl/{id}/{sig}", get(torznab_download))
         .route("/internal/port-forward", post(port_forward))
@@ -200,6 +201,19 @@ async fn info(State(web): State<Shared>) -> Response {
         "auth": !web.auth.disabled(),
     }))
     .into_response()
+}
+
+/// Icône de l'appli (celle des paquets de bureau).
+async fn favicon() -> Response {
+    const ICON: &[u8] = include_bytes!("../../app/src-tauri/icons/32x32.png");
+    (
+        [
+            (header::CONTENT_TYPE, "image/png"),
+            (header::CACHE_CONTROL, "public, max-age=86400"),
+        ],
+        ICON,
+    )
+        .into_response()
 }
 
 async fn healthz() -> Response {
