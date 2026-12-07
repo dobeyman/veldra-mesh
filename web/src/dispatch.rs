@@ -52,6 +52,9 @@ pub const COMMANDS: &[&str] = &[
     "seedbox_forget",
     "seedbox_status",
     "seedbox_send",
+    "torznab_get",
+    "torznab_renew_key",
+    "torznab_set_lan",
     "serveur_get",
     "serveur_save",
     "serveur_forget",
@@ -75,6 +78,10 @@ pub const COMMANDS: &[&str] = &[
     "torrent_file",
     "torrent_files",
     "torrent_detail",
+    "torrent_trackers",
+    "torrent_trackers_add",
+    "torrent_trackers_remove",
+    "torrent_trackers_check",
     "compat_status",
     "ffmpeg_status",
     "tv_list",
@@ -84,6 +91,9 @@ pub const COMMANDS: &[&str] = &[
     "settings_get",
     "settings_put",
     "scan_status",
+    "rescan_status",
+    "rescan_start",
+    "rescan_cancel",
     "calendar_month",
     "calendar_save",
     "calendar_delete",
@@ -120,6 +130,7 @@ pub const COMMANDS: &[&str] = &[
     "chat_send",
     "direct_messages",
     "direct_send",
+    "direct_forget",
     "torrent_preview",
     "fiche_chat",
     "fiche_chat_send",
@@ -349,6 +360,16 @@ pub async fn dispatch(name: &str, args: Value, cx: &Cx) -> Reply {
             let a_magnet = arg(&args, "magnet")?;
             res(crate::seedbox::seedbox_send(a_magnet).await)
         }
+        "torznab_get" => {
+            res(crate::overrides::torznab_get().await)
+        }
+        "torznab_renew_key" => {
+            res(crate::overrides::torznab_renew_key().await)
+        }
+        "torznab_set_lan" => {
+            let a_lan = arg(&args, "lan")?;
+            res(crate::overrides::torznab_set_lan(a_lan).await)
+        }
         "serveur_get" => {
             res(crate::serveur::serveur_get().await)
         }
@@ -430,6 +451,24 @@ pub async fn dispatch(name: &str, args: Value, cx: &Cx) -> Reply {
             let a_id = arg(&args, "id")?;
             res(crate::media::torrent_detail(a_id).await)
         }
+        "torrent_trackers" => {
+            let a_id = arg(&args, "id")?;
+            res(crate::trackers::torrent_trackers(a_id).await)
+        }
+        "torrent_trackers_add" => {
+            let a_id = arg(&args, "id")?;
+            let a_urls = arg(&args, "urls")?;
+            res(crate::trackers::torrent_trackers_add(a_id, a_urls).await)
+        }
+        "torrent_trackers_remove" => {
+            let a_id = arg(&args, "id")?;
+            let a_url = arg(&args, "url")?;
+            res(crate::trackers::torrent_trackers_remove(a_id, a_url).await)
+        }
+        "torrent_trackers_check" => {
+            let a_id = arg(&args, "id")?;
+            res(crate::trackers::torrent_trackers_check(a_id).await)
+        }
         "compat_status" => {
             let a_id = arg(&args, "id")?;
             let a_index = arg(&args, "index")?;
@@ -468,6 +507,15 @@ pub async fn dispatch(name: &str, args: Value, cx: &Cx) -> Reply {
         }
         "scan_status" => {
             res(crate::proxy::scan_status().await)
+        }
+        "rescan_status" => {
+            res(crate::proxy::rescan_status().await)
+        }
+        "rescan_start" => {
+            res(crate::proxy::rescan_start().await)
+        }
+        "rescan_cancel" => {
+            res(crate::proxy::rescan_cancel().await)
         }
         "calendar_month" => {
             let a_month = arg(&args, "month")?;
@@ -616,6 +664,11 @@ pub async fn dispatch(name: &str, args: Value, cx: &Cx) -> Reply {
             let a_attachment = arg(&args, "attachment")?;
             let a_state = cx.state();
             res(crate::messaging::direct_send(a_to, a_text, a_reply_to, a_attachment, a_state).await)
+        }
+        "direct_forget" => {
+            let a_rows = arg(&args, "rows")?;
+            let a_state = cx.state();
+            res(crate::messaging::direct_forget(a_rows, a_state).await)
         }
         "torrent_preview" => {
             let a_data = arg(&args, "data")?;

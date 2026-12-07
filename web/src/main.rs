@@ -68,6 +68,9 @@ mod system;
 #[path = "../../app/src-tauri/src/torrent_file.rs"]
 mod torrent_file;
 #[allow(dead_code, unused_imports)]
+#[path = "../../app/src-tauri/src/trackers.rs"]
+mod trackers;
+#[allow(dead_code, unused_imports)]
 #[path = "../../app/src-tauri/src/tv.rs"]
 mod tv;
 #[allow(dead_code, unused_imports)]

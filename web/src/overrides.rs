@@ -87,3 +87,24 @@ pub fn app_restart() {}
 pub fn update_restart() -> CommandResult<()> {
     Ok(())
 }
+
+/// Réglages › Torznab : en version web, la page montre le Torznab de
+/// veldra-web (celui que Prowlarr utilise), pas celui du service. C'est
+/// `server.rs` qui répond, car il connaît la clé et l'adresse vue par le
+/// navigateur ; ces versions ne servent qu'à l'aiguillage.
+const TORZNAB_WEB: &str = "Torznab de veldra-web : voir Réglages › Torznab.";
+
+#[tauri::command]
+pub async fn torznab_get() -> CommandResult<Value> {
+    Err(TORZNAB_WEB.into())
+}
+
+#[tauri::command]
+pub async fn torznab_renew_key() -> CommandResult<Value> {
+    Err(TORZNAB_WEB.into())
+}
+
+#[tauri::command]
+pub async fn torznab_set_lan(lan: bool) -> CommandResult<Value> {
+    Err(TORZNAB_WEB.into())
+}

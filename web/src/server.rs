@@ -275,7 +275,15 @@ fn tidy(value: Value, outbox: &std::path::Path) -> Value {
     }
 }
 
-async fn api_cmd(State(web): State<Shared>, Path(name): Path<String>, body: Bytes) -> Response {
+async fn api_cmd(
+    State(web): State<Shared>,
+    Path(name): Path<String>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    if let Some(reply) = torznab_settings(&name, &web.config, &headers) {
+        return reply;
+    }
     let args: Value = if body.is_empty() {
         json!({})
     } else {
@@ -466,6 +474,45 @@ async fn plugin(
 }
 
 // ── Torznab ─────────────────────────────────────────────────────────────
+
+/// Réglages › Torznab, en version web : l'adresse et la clé du Torznab de
+/// veldra-web, celui que Prowlarr utilise (celui du service n'est pas joint
+/// depuis l'extérieur du conteneur). La clé se change dans le `.env`, et
+/// l'ouverture au réseau local est sans objet : veldra-web y est déjà.
+fn torznab_settings(name: &str, config: &Config, headers: &HeaderMap) -> Option<Response> {
+    let refuse = |m: &str| Some(json_error(StatusCode::BAD_REQUEST, m));
+    match name {
+        "torznab_get" => match &config.torznab_key {
+            None => {
+                refuse("Torznab désactivé : définis VELDRA_TORZNAB_KEY dans le .env du serveur.")
+            }
+            Some(key) => Some(
+                Json(json!({
+                    "ok": {
+                        "key": key,
+                        "url": format!("{}/torznab", base_url(config, headers)),
+                        "api_path": "/api",
+                        "lan": false,
+                        "lan_open": false,
+                        "lan_urls": [],
+                        "lan_error": Value::Null,
+                    },
+                    "downloads": [],
+                }))
+                .into_response(),
+            ),
+        },
+        "torznab_renew_key" => refuse(
+            "Dans la version web, la clé se change dans le .env du serveur \
+             (VELDRA_TORZNAB_KEY), puis « docker compose up -d ».",
+        ),
+        "torznab_set_lan" => refuse(
+            "Dans la version web, Torznab est déjà servi par veldra-web : \
+             rien à ouvrir au réseau local.",
+        ),
+        _ => None,
+    }
+}
 
 /// Adresse de veldra-web vue par Prowlarr : réglée, ou d'après la requête.
 fn base_url(config: &Config, headers: &HeaderMap) -> String {
@@ -775,5 +822,62 @@ mod tests {
         assert_eq!(t["path"], "film.torrent");
         assert_eq!(t["n"], 3);
         assert_eq!(tidy(json!("/autre/chemin"), outbox), json!("/autre/chemin"));
+    }
+
+    #[tokio::test]
+    async fn reglages_torznab_version_web() {
+        let web = test_web();
+        let r = send(
+            &web,
+            http::Request::post("/web/login")
+                .header("x-veldra-web", "1")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from("{\"password\":\"mot-de-passe-essai\"}"))
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(r.status(), StatusCode::OK);
+        let cookie = r.headers()[header::SET_COOKIE]
+            .to_str()
+            .unwrap()
+            .split(';')
+            .next()
+            .unwrap()
+            .to_owned();
+        let cmd = |name: &str| {
+            http::Request::post(format!("/api/cmd/{name}"))
+                .header("x-veldra-web", "1")
+                .header(header::COOKIE, &cookie)
+                .header(header::HOST, "veldra.exemple.fr")
+                .header("x-forwarded-proto", "https")
+                .body(Body::empty())
+                .unwrap()
+        };
+        // L'adresse et la clé du Torznab de veldra-web, pas celles du service.
+        let r = send(&web, cmd("torznab_get")).await;
+        assert_eq!(r.status(), StatusCode::OK);
+        let body = axum::body::to_bytes(r.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let reply: Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(reply["ok"]["url"], "https://veldra.exemple.fr/torznab");
+        assert_eq!(reply["ok"]["api_path"], "/api");
+        assert_eq!(reply["ok"]["key"], "cle-torznab-de-test-123");
+        assert_eq!(reply["ok"]["lan_open"], false);
+        // Clé et réseau local : réglés ailleurs en version web.
+        let r = send(&web, cmd("torznab_renew_key")).await;
+        assert_eq!(r.status(), StatusCode::BAD_REQUEST);
+        let r = send(&web, cmd("torznab_set_lan")).await;
+        assert_eq!(r.status(), StatusCode::BAD_REQUEST);
+        // Sans session : refusé comme toute commande.
+        let r = send(
+            &web,
+            http::Request::post("/api/cmd/torznab_get")
+                .header("x-veldra-web", "1")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(r.status(), StatusCode::UNAUTHORIZED);
     }
 }
