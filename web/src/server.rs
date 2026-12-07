@@ -434,8 +434,35 @@ async fn boutique(Path(rest): Path<String>, headers: HeaderMap) -> Response {
     relay_file(crate::boutique::respond, rest, headers).await
 }
 
-async fn plugin(Path(rest): Path<String>, headers: HeaderMap) -> Response {
-    relay_file(crate::plugins::respond, rest, headers).await
+/// Politique de contenu d'une page de plugin, servie ici sous `/plugin/` :
+/// la source « du plugin » de l'appli de bureau (`plugin:`) devient ce
+/// chemin. Le reste (pas de réseau sans la permission Internet…) ne change pas.
+fn plugin_csp_for_web(csp: &str, base: &str) -> String {
+    csp.replace(
+        "plugin: http://plugin.localhost",
+        &format!("{base}/plugin/"),
+    )
+}
+
+async fn plugin(
+    State(web): State<Shared>,
+    Path(rest): Path<String>,
+    headers: HeaderMap,
+) -> Response {
+    let base = base_url(&web.config, &headers);
+    let mut response = relay_file(crate::plugins::respond, rest, headers).await;
+    let fixed = response
+        .headers()
+        .get(header::CONTENT_SECURITY_POLICY)
+        .and_then(|v| v.to_str().ok())
+        .map(|csp| plugin_csp_for_web(csp, &base))
+        .and_then(|csp| HeaderValue::from_str(&csp).ok());
+    if let Some(csp) = fixed {
+        response
+            .headers_mut()
+            .insert(header::CONTENT_SECURITY_POLICY, csp);
+    }
+    response
 }
 
 // ── Torznab ─────────────────────────────────────────────────────────────
@@ -729,6 +756,15 @@ mod tests {
         assert_eq!(r.status(), StatusCode::FORBIDDEN);
         let r = send(&web, get("/favicon.ico", None)).await;
         assert_eq!(r.status(), StatusCode::OK);
+    }
+
+    #[test]
+    fn politique_des_plugins() {
+        let closed = crate::plugins::page_csp(false);
+        let web = plugin_csp_for_web(&closed, "http://serveur:8080");
+        assert!(web.contains("script-src http://serveur:8080/plugin/;"));
+        assert!(web.contains("connect-src 'none'"), "toujours sans réseau");
+        assert!(!web.contains("plugin.localhost"));
     }
 
     #[test]
