@@ -20,8 +20,9 @@ et l'interface sait passer en mode web (`app/ui/js/web.js`).
 Il te faut Docker avec compose, et une **offre payante ProtonVPN** (seule
 celle-ci redirige un port).
 
-1. Sur account.protonvpn.com › **WireGuard**, génère une configuration avec
-   l'option **NAT-PMP (Port Forwarding)** cochée. Garde la ligne `PrivateKey`.
+1. Sur account.protonvpn.com › **WireGuard**, génère une configuration rien
+   que pour Veldra, avec l'option **NAT-PMP (Port Forwarding)** cochée. Garde
+   la valeur de `PrivateKey` : elle va dans `.env`, et nulle part ailleurs.
 2. Sur le serveur :
 
    ```sh
@@ -38,16 +39,33 @@ celle-ci redirige un port).
    l'image publiée par le workflow du fork (`VELDRA_IMAGE` dans `.env`, puis
    `docker compose pull && docker compose up -d --no-build`).
 
-3. Ouvre `http://<ip-du-serveur>:8080`, entre le mot de passe de l'interface,
-   puis crée ton compte Veldra (pseudo + mot de passe) comme dans l'appli.
-   Coche « Se souvenir de moi » pour ne pas le retaper.
+3. Ouvre `http://<ip-du-serveur>:8080` (ou ton `VELDRA_WEB_PORT`), entre le
+   mot de passe de l'interface, puis crée ton compte Veldra (pseudo + mot de
+   passe) comme dans l'appli. Coche « Se souvenir de moi » pour ne pas le
+   retaper.
 4. Dans **Mes partages**, choisis des dossiers sous `/partages` ; les
    téléchargements de Veldra arrivent dans `/downloads`.
 
-Tu as déjà un gluetun ? Garde le tien : ajoute-lui `VPN_PORT_FORWARDING=on`,
-`PORT_FORWARD_ONLY=on`, `HTTP_CONTROL_SERVER_AUTH_DEFAULT_ROLE` (voir le
-compose) et le port `8080`, retire le service `gluetun` du compose, et mets
-`network_mode: "container:gluetun"` s'il vit dans un autre fichier compose.
+### Tu as déjà un gluetun
+
+Un port redirigé ne sert qu'à un seul programme. Si celui de ton gluetun sert
+déjà à qBittorrent (ou à un autre client torrent) :
+
+- **le plus simple** : garde ce compose tel quel, avec une deuxième
+  configuration WireGuard (une autre clé, NAT-PMP coché ; elle compte pour un
+  appareil de ton offre). Veldra a son propre tunnel, `veldra-gluetun`, et son
+  propre port. Si 8080 est déjà pris sur le serveur, change `VELDRA_WEB_PORT` ;
+- **sans second tunnel** : retire le service `gluetun` et le `depends_on` de
+  `veldrad`, mets `network_mode: "container:<ton gluetun>"` aux deux services,
+  et retire `VELDRA_GLUETUN_URL` et `VELDRA_GLUETUN_APIKEY` : Veldra tourne
+  alors sans port redirigé (sinon, il prendrait celui du client torrent). Si
+  8080 est déjà pris dans ce tunnel, ajoute `VELDRA_WEB_LISTEN: 0.0.0.0:8081`
+  à `veldra-web`, et publie ce port sur ton gluetun.
+
+Si aucun client torrent n'utilise le port de ton gluetun, partage-le de la même
+façon en gardant `VELDRA_GLUETUN_*`, et ajoute-lui `VPN_PORT_FORWARDING=on`,
+`PORT_FORWARD_ONLY=on` et `HTTP_CONTROL_SERVER_AUTH_DEFAULT_ROLE` (voir le
+compose).
 
 ## Brancher Prowlarr
 
@@ -55,9 +73,14 @@ Dans Prowlarr : **Indexers › Add Indexer › Generic Torznab**.
 
 | Où tourne Prowlarr | URL |
 | --- | --- |
-| dans le même gluetun (`network_mode: service:gluetun`) | `http://localhost:8080/torznab` |
-| autre conteneur, même réseau Docker que gluetun | `http://gluetun:8080/torznab` |
-| ailleurs | `http://<ip-du-serveur>:8080/torznab` |
+| dans le tunnel de Veldra (`network_mode: service:gluetun`) | `http://localhost:8080/torznab` |
+| autre conteneur, sur le réseau Docker de `veldra-gluetun` | `http://veldra-gluetun:8080/torznab` |
+| ailleurs | `http://<ip-du-serveur>:<VELDRA_WEB_PORT>/torznab` |
+
+Prowlarr dans un autre gluetun (celui de qBittorrent, par exemple) : prends
+l'URL « ailleurs », et ajoute ton réseau local à `FIREWALL_OUTBOUND_SUBNETS`
+de cet autre gluetun (par exemple `192.168.1.0/24`). Sinon, il ne voit pas le
+serveur.
 
 - **API Path** : `/api`
 - **API Key** : la valeur de `VELDRA_TORZNAB_KEY`

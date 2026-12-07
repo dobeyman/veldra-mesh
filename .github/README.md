@@ -45,7 +45,12 @@ docker compose up -d --build
 ```
 
 Puis `http://<ip-du-serveur>:8080`. Dans Prowlarr : *Generic Torznab*, URL
-`http://gluetun:8080/torznab`, API Path `/api`, clé `VELDRA_TORZNAB_KEY`.
+`http://<ip-du-serveur>:8080/torznab`, API Path `/api`, clé `VELDRA_TORZNAB_KEY`.
+
+Tu as déjà un gluetun pour qBittorrent ? Prends une deuxième clé WireGuard pour
+Veldra : chaque tunnel garde son port redirigé, et le conteneur s'appelle
+`veldra-gluetun` pour ne pas gêner le tien
+([détails](https://github.com/dobeyman/veldra-mesh/blob/veldra-web/web/README.md#tu-as-déjà-un-gluetun)).
 
 Mode d'emploi complet, variables, sécurité et « ce qui sort du serveur » :
 **[web/README.md](https://github.com/dobeyman/veldra-mesh/blob/veldra-web/web/README.md)**.

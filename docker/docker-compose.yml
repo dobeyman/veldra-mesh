@@ -4,18 +4,19 @@
 #   mkdir -p data downloads partages gluetun && sudo chown 1000:1000 data downloads partages
 #   docker compose up -d --build
 #
-# Tu as déjà un gluetun ? Garde le tien : ajoute-lui les variables
-# VPN_PORT_FORWARDING / PORT_FORWARD_ONLY / HTTP_CONTROL_SERVER_AUTH_DEFAULT_ROLE
-# et le port 8080, supprime le service gluetun ci-dessous, et remplace
-# `network_mode: "service:gluetun"` par `network_mode: "container:gluetun"`
-# s'il vit dans un autre fichier compose.
+# Tu as déjà un gluetun, pour qBittorrent par exemple ? Celui-ci est un
+# second tunnel, « veldra-gluetun », avec sa propre clé WireGuard : chacun
+# garde son port redirigé. Si le port 8080 est déjà pris sur le serveur,
+# change VELDRA_WEB_PORT dans .env. Pour partager ton gluetun à la place :
+# « Tu as déjà un gluetun » dans web/README.md.
 
 name: veldra
 
 services:
   gluetun:
     image: qmcgaw/gluetun:v3
-    container_name: gluetun
+    # Pas « gluetun » : ce nom est souvent déjà pris par un autre tunnel.
+    container_name: veldra-gluetun
     cap_add:
       - NET_ADMIN
     devices:
