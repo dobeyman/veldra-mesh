@@ -1,0 +1,20 @@
+# Contexte de docker/Dockerfile (prend le pas sur le .dockerignore de la
+# racine, fait pour le Dockerfile officiel du service seul).
+# Le dossier .git reste : la version et le numéro de build en sont tirés.
+# app/ui et app/src-tauri/src restent : interface et commandes de veldra-web.
+target/
+**/target/
+**/node_modules/
+app/src-tauri/gen/
+app/src-tauri/binaries/
+docker/data/
+docker/downloads/
+docker/partages/
+docker/gluetun/
+docker/prowlarr/
+docker/.env
+.env
+.env.*
+profiles/
+*.key
+*.log

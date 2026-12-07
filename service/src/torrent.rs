@@ -34,6 +34,7 @@ pub mod info;
 mod lecture_essai;
 pub mod local;
 mod magnet;
+pub mod planning;
 pub mod readonly;
 pub mod recovery;
 mod seed;
@@ -143,10 +144,22 @@ impl Engine {
             Ok(s) => s,
             Err(e) => {
                 eprintln!("écoute des pairs impossible ({e:#}), partage limité");
-                rt.block_on(Session::new_with_opts(
+                match rt.block_on(Session::new_with_opts(
                     dir.clone(),
                     options(settings, None, &folders, &torrents_dir),
-                ))?
+                )) {
+                    Ok(s) => s,
+                    // Le moteur ne peut pas se lier à la carte du VPN : rien
+                    // ne sort, plutôt que de passer par la connexion normale.
+                    Err(e) if vpn_device().is_some() => {
+                        eprintln!("VPN : moteur torrent non lié à la carte ({e:#}), trafic coupé");
+                        rt.block_on(Session::new_with_opts(
+                            dir.clone(),
+                            options_cut(settings, &folders, torrents_dir.clone()),
+                        ))?
+                    }
+                    Err(e) => return Err(e),
+                }
             }
         };
         crate::startup::step("moteur torrent : téléchargements récupérés");
@@ -180,13 +193,19 @@ impl Engine {
         Ok(engine)
     }
 
+    /// Applique les limites de vitesse en vigueur (planning compris), sans
+    /// toucher aux torrents. Ne fait rien si elles n'ont pas changé.
     pub fn apply(&self, settings: &Settings) {
-        self.session
-            .ratelimits
-            .set_download_bps(limit(settings.download_limit_kib));
-        self.session
-            .ratelimits
-            .set_upload_bps(limit(settings.upload_limit_kib));
+        let now = planning::limits_now(settings);
+        let limits = &self.session.ratelimits;
+        let down = limit(now.download_limit_kib);
+        let up = limit(now.upload_limit_kib);
+        if limits.get_download_bps() != down {
+            limits.set_download_bps(down);
+        }
+        if limits.get_upload_bps() != up {
+            limits.set_upload_bps(up);
+        }
     }
 
     pub fn list(&self) -> Vec<TorrentInfo> {
@@ -392,22 +411,53 @@ fn options(
     torrents_dir: &Path,
 ) -> SessionOptions {
     let torrents_dir = torrents_dir.to_path_buf();
-    // VPN coupé : ni DHT, ni trackers, ni écoute, et les connexions aux pairs
-    // passent par un relais qui n'existe pas. Rien ne sort de ce PC.
     if crate::vpn::is_cut() {
-        return SessionOptions {
-            dht: None,
-            disable_trackers: true,
-            disable_local_service_discovery: true,
-            listen: None,
-            connect: Some(librqbit::ConnectionOptions {
-                proxy_url: Some(format!("socks5://{}:9", crate::vpn::BLOCKED)),
-                ..Default::default()
-            }),
-            ..options_normal(settings, None, folders, torrents_dir)
-        };
+        return options_cut(settings, folders, torrents_dir);
     }
-    options_normal(settings, listen, folders, torrents_dir)
+    SessionOptions {
+        // VPN actif : DHT, trackers, connexions aux pairs et téléchargement
+        // des .torrent sont liés à sa carte. Si elle tombe, rien ne sort par
+        // la connexion normale, même avant que la surveillance le voie.
+        bind_device_name: vpn_device(),
+        ..options_normal(settings, listen, folders, torrents_dir)
+    }
+}
+
+/// VPN coupé : ni DHT, ni trackers, ni écoute, et les connexions aux pairs
+/// passent par un relais qui n'existe pas. Rien ne sort de ce PC.
+fn options_cut(
+    settings: &Settings,
+    folders: &readonly::ShareFolders,
+    torrents_dir: std::path::PathBuf,
+) -> SessionOptions {
+    SessionOptions {
+        dht: None,
+        disable_trackers: true,
+        disable_local_service_discovery: true,
+        listen: None,
+        connect: Some(librqbit::ConnectionOptions {
+            proxy_url: Some(format!("socks5://{}:9", crate::vpn::BLOCKED)),
+            ..Default::default()
+        }),
+        ..options_normal(settings, None, folders, torrents_dir)
+    }
+}
+
+/// Carte à laquelle lier le moteur torrent (DHT, trackers, pairs, LSD).
+/// Linux : SO_BINDTODEVICE ; macOS : IP_BOUND_IF ; Windows : IP_UNICAST_IF
+/// (copie corrigée de librqbit-dualstack-sockets dans vendor/).
+fn vpn_device() -> Option<String> {
+    let device = crate::vpn::device();
+    // Sous Windows, le client web de librqbit (trackers HTTP) ne se lie pas
+    // à une carte : on lui impose celui du VPN, qui part de son adresse
+    // (Windows n'envoie un paquet que par la carte de son adresse source).
+    #[cfg(windows)]
+    librqbit_tracker_comms::set_http_client(
+        device
+            .as_ref()
+            .and_then(|_| crate::vpn::client().build().ok()),
+    );
+    device
 }
 
 fn options_normal(
@@ -436,9 +486,12 @@ fn options_normal(
         persistence: Some(SessionPersistenceConfig::Json {
             folder: Some(torrents_dir),
         }),
-        ratelimits: librqbit::limits::LimitsConfig {
-            download_bps: limit(settings.download_limit_kib),
-            upload_bps: limit(settings.upload_limit_kib),
+        ratelimits: {
+            let now = planning::limits_now(settings);
+            librqbit::limits::LimitsConfig {
+                download_bps: limit(now.download_limit_kib),
+                upload_bps: limit(now.upload_limit_kib),
+            }
         },
         client_name_and_version: Some(format!("Veldra {}", env!("CARGO_PKG_VERSION"))),
         peer_limit: Some(PEERS_PER_TORRENT),
@@ -446,11 +499,30 @@ fn options_normal(
     }
 }
 
+/// Plus petite limite utile : le moteur réserve les débits par blocs de
+/// 16 Kio ; une limite plus basse ferait échouer chaque bloc.
+const MIN_LIMIT_KIB: u32 = 16;
+
 fn limit(kib: u32) -> Option<NonZeroU32> {
-    NonZeroU32::new(kib.saturating_mul(1024))
+    if kib == 0 {
+        return None;
+    }
+    NonZeroU32::new(kib.max(MIN_LIMIT_KIB).saturating_mul(1024))
 }
 
 fn parse_hash(hex: &str) -> anyhow::Result<Id20> {
     hex.parse()
         .map_err(|_| anyhow::anyhow!("Identifiant invalide."))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn limite_jamais_sous_un_bloc() {
+        assert_eq!(limit(0), None);
+        assert_eq!(limit(1).map(NonZeroU32::get), Some(16 * 1024));
+        assert_eq!(limit(500).map(NonZeroU32::get), Some(500 * 1024));
+    }
 }

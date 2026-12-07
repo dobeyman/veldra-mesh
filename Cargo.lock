@@ -4075,8 +4075,6 @@ dependencies = [
 [[package]]
 name = "librqbit-dualstack-sockets"
 version = "0.7.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f7189f1ff66ca75055137a38b062ba7df9691d071b7172e5090997c62eb4b4de"
 dependencies = [
  "axum",
  "backon",
@@ -4087,6 +4085,7 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tracing",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -8624,6 +8623,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
+ "chrono",
  "dirs 6.0.0",
  "fs4",
  "futures",
@@ -8633,6 +8633,7 @@ dependencies = [
  "iroh-relay",
  "libc",
  "librqbit",
+ "librqbit-tracker-comms",
  "mainline",
  "network-interface",
  "rand_core 0.6.4",

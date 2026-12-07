@@ -48,7 +48,7 @@ The **[site.veldra.cc/mesh](https://site.veldra.cc/mesh/)** page offers the righ
 | ARM64 (Snapdragon, Surface Pro X…) | `Veldra-Mesh-…-Windows-ARM64-installateur.exe` |
 | No installation (USB stick…) | `Veldra-Mesh-…-Windows-portable.zip`, `-32bits-portable.zip` or `-ARM64-portable.zip` |
 
-The installer needs no administrator rights and adds Veldra Mesh to the Start menu. It checks your processor and points you to the right build if needed. Installers are not code-signed yet: if Windows shows "Windows protected your PC", click **More info**, then **Run anyway**.
+The installer needs no administrator rights and adds Veldra Mesh to the Start menu. It checks your processor and points you to the right build if needed. Installers are not code-signed yet (Authenticode signing in preparation, [#19](https://github.com/Veldra-opensource/veldra-mesh/issues/19)): if Windows shows "Windows protected your PC", click **More info**, then **Run anyway**. Even once signed, this warning may still show for a few weeks, until Windows knows the certificate.
 
 ### Linux (x86_64)
 
@@ -70,6 +70,10 @@ Linux needs WebKitGTK 4.1 (`libwebkit2gtk-4.1-0` on Debian/Ubuntu, `webkit2gtk4.
 | Intel | `Veldra-Mesh-…-macOS-Intel.dmg` |
 
 Open the `.dmg` and drag Veldra Mesh into **Applications**. The background service starts with your session (launchd agent). The app is not notarized by Apple yet: on first launch, macOS refuses to open it. Go to **System Settings › Privacy & Security** and click **Open Anyway** (macOS 14 and earlier: right-click the app › **Open**). You only need to do this once.
+
+### NAS and home server (Docker)
+
+To share around the clock without a PC switched on, the service also runs on a NAS (Synology, QNAP…) or a home server, as a Docker image for amd64 and arm64: `ghcr.io/veldra-opensource/veldra-mesh`. The app connects to it in **Settings › Server › NAS (Docker)**, on the local network, with the container's token. Guide (Synology, QNAP, docker compose): [docs/DOCKER.md](docs/DOCKER.md#english).
 
 ### Updates
 
@@ -124,11 +128,17 @@ Each piece of work is an issue labelled [`feuille de route`](https://github.com/
 - [Local Torznab API](https://github.com/Veldra-opensource/veldra-mesh/issues/61): Prowlarr, Sonarr and Radarr can use Veldra Mesh as an indexer
 - [Add your own trackers](https://github.com/Veldra-opensource/veldra-mesh/issues/62) to a torrent you already share, by hand, without leaving the app
 - [Integrations through plugins](https://github.com/Veldra-opensource/veldra-mesh/issues/63): documentation and API so anyone can connect Veldra Mesh to other software
+- [Signed Windows installers](https://github.com/Veldra-opensource/veldra-mesh/issues/19): Authenticode signing on GitHub, key kept in an HSM, for fewer SmartScreen warnings; the workflow is ready and waits for the certificate ([docs/SIGNATURE-WINDOWS.md](docs/SIGNATURE-WINDOWS.md), in French)
 
 Already done:
 
+- [Security fixes in 0.3.4](https://github.com/Veldra-opensource/veldra-mesh/releases/tag/v0.3.4), reported by aritmp: the torrent engine is bound to the VPN adapter on Linux, macOS and Windows ([advisory](https://github.com/Veldra-opensource/veldra-mesh/security/advisories/GHSA-8hww-hwmq-86j9)); private-message routes can no longer be hijacked and pickups are proven ([advisory](https://github.com/Veldra-opensource/veldra-mesh/security/advisories/GHSA-p3vw-f469-p2v4), partial fix); a magnet link's `.torrent` is only fetched from a public address and verified ([advisory](https://github.com/Veldra-opensource/veldra-mesh/security/advisories/GHSA-98wv-8xjh-56h6)); the local API token is only sent to the real service ([advisory](https://github.com/Veldra-opensource/veldra-mesh/security/advisories/GHSA-h963-68w2-4688)); local-network announces are bounded ([advisory](https://github.com/Veldra-opensource/veldra-mesh/security/advisories/GHSA-8hm5-85cv-5hmq))
+- [Hourly speed schedule](https://github.com/Veldra-opensource/veldra-mesh/issues/18): a 7 days × 24 hours grid in Settings › Downloads to limit upload and download speeds at certain hours (full speed at night, limited during the day…), without restarting downloads
 - [Archive.org torrents no longer stuck at 0%](https://github.com/Veldra-opensource/veldra-mesh/issues/82): when nobody shares them, pieces come straight from Archive.org's servers (the .torrent's web seeds), each one verified before it is written, then the file is shared peer to peer
+- [NAS build (Docker)](https://github.com/Veldra-opensource/veldra-mesh/issues/10): amd64/arm64 Docker image for Synology, QNAP or a home server, managed from Settings › Server over a direct connection (local network only, requests signed with the container's token), with NAS folders to share (see [docs/DOCKER.md](docs/DOCKER.md#english))
 - [Answer a request with an existing share](https://github.com/Veldra-opensource/veldra-mesh/issues/75): "I have it" lists your shares, closest matches first; the one you pick is linked to the requested work and the requester is notified
+- [One torrent per subfolder for big folders](https://github.com/Veldra-opensource/veldra-mesh/issues/76): the "Library" option in My shares turns each subfolder into its own torrent, with its own listing
+- [Latest received listings first in the catalogue](https://github.com/Veldra-opensource/veldra-mesh/issues/84): "Recently added" follows the date a listing reached this PC, not only its publication date
 - [Pasting a port on Linux no longer crashes the app](https://github.com/Veldra-opensource/veldra-mesh/issues/77): port fields are text fields in Settings › Network and Server, pasting with spaces or “host:port” works, an invalid port is flagged instead of being saved
 - [Iroh connection shown](https://github.com/Veldra-opensource/veldra-mesh/issues/73): "Iroh: direct" or "via relay" instead of "Reachable", which becomes "Open ports" (torrents, relay)
 - [Delete a share](https://github.com/Veldra-opensource/veldra-mesh/issues/72) from My shares, even one in error: it stops being shared, its listing is withdrawn, and the files stay on disk
@@ -156,7 +166,7 @@ Already done:
 - [Optional network word](https://github.com/Veldra-opensource/veldra-mesh/issues/33): a DHT rendezvous (and Iroh relay rendezvous) that only those who know the word can compute
 - [Warning when a torrent contains a program](https://github.com/Veldra-opensource/veldra-mesh/issues/25) (Windows, Linux, macOS, Android) while the listing claims a movie, a series or an album: red warning, automatic pause, and "Check the files" before downloading
 
-Ideas under consideration (NAS build, speed schedule…) are in the board's **Idées** column. Your opinion matters, comment on the issues.
+Ideas under consideration are in the board's **Idées** column. Your opinion matters, comment on the issues.
 
 ## Project status
 
@@ -200,14 +210,15 @@ The UI also opens in a browser with an in-memory fake service: `cd app/ui && pyt
 | `service` | `veldrad` background service: DHT, torrent engine, catalogue, messaging, local API. |
 | `app/src-tauri` | Tauri 2 app. |
 | `app/ui` | HTML/CSS/JS UI, no framework. |
-| `docs` | Detailed docs (in French): [how it works](docs/FONCTIONNEMENT.md), [updates](docs/MISES-A-JOUR.md), [server relay](docs/RELAIS.md), [Shop](docs/BOUTIQUE.md), [plugins](docs/PLUGINS.md). |
+| `outils/docker` | Docker image launcher (NAS), see the `Dockerfile` at the root. |
+| `docs` | Detailed docs (in French): [how it works](docs/FONCTIONNEMENT.md), [updates](docs/MISES-A-JOUR.md), [server relay](docs/RELAIS.md), [NAS Docker](docs/DOCKER.md), [Shop](docs/BOUTIQUE.md), [plugins](docs/PLUGINS.md). |
 
 ## Contributors
 
 Thanks to everyone who contributed code:
 
 - **Geoffrey Vogel** ([@GeoffreyVogel1](https://github.com/GeoffreyVogel1)): optional network word for the DHT rendezvous (#33).
-- **aritmp** ([@aritmp](https://github.com/aritmp)): private messages from older versions no longer lost (#70), listings dated in the future refused (#36), GitHub Actions pinned to commit SHAs (#35).
+- **aritmp** ([@aritmp](https://github.com/aritmp)): private messages from older versions no longer lost (#70), listings dated in the future refused (#36), GitHub Actions pinned to commit SHAs (#35), five vulnerabilities reported and fixed in 0.3.4 (VPN, private messages, magnet links, local API, local network).
 
 ## License
 

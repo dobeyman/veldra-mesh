@@ -48,7 +48,7 @@ La page **[site.veldra.cc/mesh](https://site.veldra.cc/mesh/)** propose la bonne
 | ARM64 (Snapdragon, Surface Pro X…) | `Veldra-Mesh-…-Windows-ARM64-installateur.exe` |
 | Sans installation (clé USB…) | `Veldra-Mesh-…-Windows-portable.zip`, `-32bits-portable.zip` ou `-ARM64-portable.zip` |
 
-L'installateur ne demande pas de droits administrateur et ajoute Veldra Mesh au menu Démarrer. Il vérifie votre processeur et vous indique la bonne version si ce n'est pas la sienne. Les installateurs ne sont pas encore signés : si Windows affiche « Windows a protégé votre ordinateur », cliquez sur **Informations complémentaires** puis **Exécuter quand même**.
+L'installateur ne demande pas de droits administrateur et ajoute Veldra Mesh au menu Démarrer. Il vérifie votre processeur et vous indique la bonne version si ce n'est pas la sienne. Les installateurs ne sont pas encore signés (signature Authenticode en préparation, [#19](https://github.com/Veldra-opensource/veldra-mesh/issues/19)) : si Windows affiche « Windows a protégé votre ordinateur », cliquez sur **Informations complémentaires** puis **Exécuter quand même**. Même une fois signés, cet avertissement peut encore apparaître quelques semaines, le temps que Windows connaisse le certificat.
 
 ### Linux (x86_64)
 
@@ -70,6 +70,10 @@ Linux demande WebKitGTK 4.1 (`libwebkit2gtk-4.1-0` sous Debian/Ubuntu, `webkit2g
 | Intel | `Veldra-Mesh-…-macOS-Intel.dmg` |
 
 Ouvrez le `.dmg` et glissez Veldra Mesh dans **Applications**. Le service d'arrière-plan démarre avec votre session (agent launchd). L'application n'est pas encore notarisée par Apple : au premier lancement, macOS refuse de l'ouvrir. Allez dans **Réglages Système › Confidentialité et sécurité** et cliquez sur **Ouvrir quand même** (macOS 14 et avant : clic droit sur l'application › **Ouvrir**). Il n'y a plus à le refaire ensuite.
+
+### NAS et serveur maison (Docker)
+
+Pour partager 24 h/24 sans PC allumé, le service tourne aussi sur un NAS (Synology, QNAP…) ou un serveur maison, en image Docker pour amd64 et arm64 : `ghcr.io/veldra-opensource/veldra-mesh`. L'application s'y connecte dans **Réglages › Serveur › NAS (Docker)**, sur le réseau local, avec le jeton du conteneur. Mode d'emploi (Synology, QNAP, docker compose) : [docs/DOCKER.md](docs/DOCKER.md).
 
 ### Mises à jour
 
@@ -124,11 +128,17 @@ Chaque chantier est une issue avec l'étiquette [`feuille de route`](https://git
 - [API Torznab locale](https://github.com/Veldra-opensource/veldra-mesh/issues/61) : Prowlarr, Sonarr et Radarr peuvent utiliser Veldra Mesh comme indexeur
 - [Ajouter ses propres trackers](https://github.com/Veldra-opensource/veldra-mesh/issues/62) à un torrent déjà partagé, à la main et sans quitter le logiciel
 - [Intégrations par les plugins](https://github.com/Veldra-opensource/veldra-mesh/issues/63) : documentation et API pour que chacun relie Veldra Mesh à d'autres logiciels
+- [Signature des installateurs Windows](https://github.com/Veldra-opensource/veldra-mesh/issues/19) : signature Authenticode sur GitHub, clé gardée dans un HSM, pour moins d'alertes SmartScreen ; le workflow est prêt, en attente du certificat ([docs/SIGNATURE-WINDOWS.md](docs/SIGNATURE-WINDOWS.md))
 
 Déjà fait :
 
+- [Correctifs de sécurité de la 0.3.4](https://github.com/Veldra-opensource/veldra-mesh/releases/tag/v0.3.4), signalés par aritmp : le moteur torrent est lié à la carte du VPN sous Linux, macOS et Windows ([avis](https://github.com/Veldra-opensource/veldra-mesh/security/advisories/GHSA-8hww-hwmq-86j9)) ; route des messages privés non détournable et relève prouvée ([avis](https://github.com/Veldra-opensource/veldra-mesh/security/advisories/GHSA-p3vw-f469-p2v4), correctif partiel) ; `.torrent` d'un lien magnet téléchargé seulement depuis une adresse publique et vérifié ([avis](https://github.com/Veldra-opensource/veldra-mesh/security/advisories/GHSA-98wv-8xjh-56h6)) ; jeton de l'API locale envoyé seulement au vrai service ([avis](https://github.com/Veldra-opensource/veldra-mesh/security/advisories/GHSA-h963-68w2-4688)) ; annonces du réseau local bornées ([avis](https://github.com/Veldra-opensource/veldra-mesh/security/advisories/GHSA-8hm5-85cv-5hmq))
+- [Planning de vitesse par heure](https://github.com/Veldra-opensource/veldra-mesh/issues/18) : une grille de 7 jours × 24 heures dans Réglages › Téléchargements, pour limiter l'envoi et la réception à certaines heures (pleine vitesse la nuit, limitée en journée…), sans redémarrer les téléchargements
 - [Torrents d'Archive.org qui ne restent plus à 0 %](https://github.com/Veldra-opensource/veldra-mesh/issues/82) : quand personne ne les partage, les morceaux arrivent directement des serveurs d'Archive.org (sources web du .torrent), chacun vérifié avant d'être écrit, puis le fichier se partage en pair à pair
+- [Version NAS (Docker)](https://github.com/Veldra-opensource/veldra-mesh/issues/10) : image Docker amd64/arm64 pour Synology, QNAP ou serveur maison, pilotée depuis Réglages › Serveur en connexion directe (réseau local seulement, demandes signées avec le jeton du conteneur), avec les dossiers du NAS à partager (voir [docs/DOCKER.md](docs/DOCKER.md))
 - [Répondre à une demande avec un partage existant](https://github.com/Veldra-opensource/veldra-mesh/issues/75) : « Je l'ai » propose vos partages, les plus ressemblants d'abord ; celui choisi est relié à l'œuvre demandée et le demandeur est prévenu
+- [Un torrent par sous-dossier pour les gros dossiers](https://github.com/Veldra-opensource/veldra-mesh/issues/76) : l'option « Bibliothèque » de Mes partages fait de chaque sous-dossier son propre torrent, avec sa propre fiche
+- [Les dernières fiches reçues en tête du catalogue](https://github.com/Veldra-opensource/veldra-mesh/issues/84) : « Ajouts récents » suit la date d'arrivée sur ce PC, et plus seulement la date de publication
 - [Coller un port sous Linux ne fait plus planter l'appli](https://github.com/Veldra-opensource/veldra-mesh/issues/77) : champs de port en texte dans Réglages › Réseau et Serveur, collage avec espaces ou « hôte:port » accepté, port invalide signalé au lieu d'être enregistré
 - [Connexion Iroh affichée](https://github.com/Veldra-opensource/veldra-mesh/issues/73) : « Iroh : en direct » ou « via relais » au lieu de « Joignable », qui devient « Ports ouverts » (torrents, relais)
 - [Supprimer un partage](https://github.com/Veldra-opensource/veldra-mesh/issues/72) depuis Mes partages, même en erreur : il n'est plus partagé, sa fiche est retirée, et les fichiers restent sur le disque
@@ -156,7 +166,7 @@ Déjà fait :
 - [Mot de réseau facultatif](https://github.com/Veldra-opensource/veldra-mesh/issues/33) : un rendez-vous DHT (et relais Iroh) que seuls ceux qui connaissent le mot peuvent calculer
 - [Alerte quand un torrent contient un programme](https://github.com/Veldra-opensource/veldra-mesh/issues/25) (Windows, Linux, macOS, Android) alors que la fiche annonce un film, une série ou un album : alerte rouge, pause automatique, et « Vérifier les fichiers » avant de télécharger
 
-Les idées à l'étude (version NAS, planning de vitesse…) sont dans la colonne **Idées** du tableau. Votre avis compte, commentez les issues.
+Les idées à l'étude sont dans la colonne **Idées** du tableau. Votre avis compte, commentez les issues.
 
 ## État du projet
 
@@ -200,14 +210,15 @@ L'interface s'ouvre aussi dans un navigateur, avec un faux service en mémoire :
 | `service` | Service d'arrière-plan `veldrad` : DHT, moteur torrent, catalogue, messagerie, API locale. |
 | `app/src-tauri` | Application Tauri 2. |
 | `app/ui` | Interface HTML/CSS/JS, sans framework. |
-| `docs` | [Fonctionnement détaillé](docs/FONCTIONNEMENT.md), [mises à jour](docs/MISES-A-JOUR.md), [relais serveur](docs/RELAIS.md), [Boutique](docs/BOUTIQUE.md), [plugins](docs/PLUGINS.md). |
+| `outils/docker` | Lanceur de l'image Docker (NAS), voir le `Dockerfile` à la racine. |
+| `docs` | [Fonctionnement détaillé](docs/FONCTIONNEMENT.md), [mises à jour](docs/MISES-A-JOUR.md), [relais serveur](docs/RELAIS.md), [NAS Docker](docs/DOCKER.md), [Boutique](docs/BOUTIQUE.md), [plugins](docs/PLUGINS.md). |
 
 ## Contributeurs
 
 Merci à celles et ceux qui ont participé au code :
 
 - **Geoffrey Vogel** ([@GeoffreyVogel1](https://github.com/GeoffreyVogel1)) : mot de réseau facultatif pour le rendez-vous DHT (#33).
-- **aritmp** ([@aritmp](https://github.com/aritmp)) : messages privés des anciennes versions qui ne se perdent plus (#70), fiches datées dans le futur refusées (#36), actions GitHub épinglées par empreinte (#35).
+- **aritmp** ([@aritmp](https://github.com/aritmp)) : messages privés des anciennes versions qui ne se perdent plus (#70), fiches datées dans le futur refusées (#36), actions GitHub épinglées par empreinte (#35), cinq failles signalées et corrigées dans la 0.3.4 (VPN, messages privés, liens magnet, API locale, réseau local).
 
 ## Licence
 
