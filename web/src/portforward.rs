@@ -35,7 +35,10 @@ pub async fn apply(port: u16) -> Result<Value, String> {
     let mut settings = service("GET", "/v1/settings".into(), None).await?;
     let net = &settings["network"];
     if net["torrent_port"].as_u64() == Some(u64::from(port)) {
-        *APPLIED.lock().unwrap_or_else(|e| e.into_inner()) = Some(port);
+        let first = APPLIED.lock().unwrap_or_else(|e| e.into_inner()).replace(port) != Some(port);
+        if first {
+            eprintln!("veldra-web : port redirigé {port} déjà appliqué au moteur torrent");
+        }
         return Ok(json!({ "port": port, "changed": false }));
     }
     for (name, label) in [("fiche_port", "fiches"), ("dht_port", "DHT")] {

@@ -36,6 +36,17 @@ derrière un VPN, et le brancher sur **Prowlarr, Sonarr et Radarr**.
 
 ## Installer
 
+Avec une configuration WireGuard ProtonVPN rien que pour Veldra (NAT-PMP
+coché), sur le serveur :
+
+```sh
+curl -fsSLo install-veldra.sh https://raw.githubusercontent.com/dobeyman/veldra-mesh/veldra-web/docker/install.sh
+bash install-veldra.sh
+```
+
+Le script demande la clé, génère le reste, démarre tout et affiche les réglages
+de Prowlarr. Le relancer met à jour. Ou à la main :
+
 ```sh
 git clone -b veldra-web https://github.com/dobeyman/veldra-mesh.git
 cd veldra-mesh/docker

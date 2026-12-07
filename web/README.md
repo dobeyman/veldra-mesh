@@ -20,6 +20,25 @@ et l'interface sait passer en mode web (`app/ui/js/web.js`).
 Il te faut Docker avec compose, et une **offre payante ProtonVPN** (seule
 celle-ci redirige un port).
 
+### En une commande
+
+Génère d'abord la configuration WireGuard (étape 1 ci-dessous), puis, sur le
+serveur, avec ton compte habituel :
+
+```sh
+curl -fsSLo install-veldra.sh https://raw.githubusercontent.com/dobeyman/veldra-mesh/veldra-web/docker/install.sh
+bash install-veldra.sh
+```
+
+Le script télécharge le fork dans `~/veldra-mesh`, demande la clé WireGuard
+(sans l'afficher), génère le mot de passe et les clés, prend un port libre pour
+l'interface, télécharge l'image publiée (ou la compile avec `--build`), démarre
+tout, vérifie le VPN et le port redirigé, et regarde si ton Prowlarr joint
+Veldra. Il finit par l'adresse de l'interface et les réglages de Prowlarr.
+Le relancer met Veldra à jour sans toucher à `.env` ni aux données.
+
+### À la main
+
 1. Sur account.protonvpn.com › **WireGuard**, génère une configuration rien
    que pour Veldra, avec l'option **NAT-PMP (Port Forwarding)** cochée. Garde
    la valeur de `PrivateKey` : elle va dans `.env`, et nulle part ailleurs.
