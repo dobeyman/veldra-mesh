@@ -568,7 +568,8 @@ async fn details(summaries: Vec<Value>) -> Vec<Item> {
 }
 
 /// Sources vues sur le DHT par les relevés de santé du service (lecture
-/// seule de sa base). Sans relevé, le nombre reste inconnu.
+/// seule de sa base). Sans relevé fait par ce Veldra, le nombre reste
+/// inconnu.
 async fn with_seeders(mut items: Vec<Item>) -> Vec<Item> {
     let hashes: Vec<String> = items.iter().filter_map(|i| i.infohash.clone()).collect();
     if hashes.is_empty() {
@@ -588,8 +589,18 @@ async fn with_seeders(mut items: Vec<Item>) -> Vec<Item> {
 }
 
 fn read_health(hashes: &[String]) -> Option<HashMap<String, u32>> {
+    read_health_at(
+        &veldra_core::paths::data_dir().join("catalogue.sqlite3"),
+        hashes,
+    )
+}
+
+/// Seuls les relevés faits par ce Veldra (`checked_at`) donnent un nombre,
+/// comme dans le Torznab officiel : une ligne créée par le relevé d'un pair
+/// (« vu vivant », sans nombre) a `peers = 0`, qui ferait passer un torrent
+/// vivant pour mort.
+fn read_health_at(path: &std::path::Path, hashes: &[String]) -> Option<HashMap<String, u32>> {
     use rusqlite::{params_from_iter, Connection, OpenFlags};
-    let path = veldra_core::paths::data_dir().join("catalogue.sqlite3");
     let db = Connection::open_with_flags(
         path,
         OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
@@ -597,7 +608,9 @@ fn read_health(hashes: &[String]) -> Option<HashMap<String, u32>> {
     .ok()?;
     db.busy_timeout(std::time::Duration::from_secs(2)).ok()?;
     let marks = vec!["?"; hashes.len()].join(",");
-    let sql = format!("SELECT hash, peers FROM torrent_health WHERE hash IN ({marks})");
+    let sql = format!(
+        "SELECT hash, peers FROM torrent_health WHERE hash IN ({marks}) AND checked_at > 0"
+    );
     let mut stmt = db.prepare(&sql).ok()?;
     let rows = stmt
         .query_map(params_from_iter(hashes.iter()), |r| {
@@ -882,5 +895,37 @@ mod tests {
             sig,
             link_signature("autre", "0123456789abcdef0123456789abcdef")
         );
+    }
+
+    #[test]
+    fn seeders_des_seuls_releves_faits_ici() {
+        let dir = std::env::temp_dir().join(format!("veldra-web-sante-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("catalogue.sqlite3");
+        let _ = std::fs::remove_file(&path);
+        let db = rusqlite::Connection::open(&path).unwrap();
+        db.execute_batch(
+            "CREATE TABLE torrent_health (
+                 hash TEXT PRIMARY KEY,
+                 alive_at INTEGER NOT NULL DEFAULT 0,
+                 checked_at INTEGER NOT NULL DEFAULT 0,
+                 peers INTEGER NOT NULL DEFAULT 0
+             );
+             INSERT INTO torrent_health (hash, alive_at, checked_at, peers) VALUES
+                 ('aa', 100, 100, 7), ('bb', 100, 0, 0), ('cc', 0, 100, 0);",
+        )
+        .unwrap();
+        drop(db);
+        let hashes: Vec<String> = ["aa", "bb", "cc", "dd"].map(String::from).to_vec();
+        let got = read_health_at(&path, &hashes).unwrap();
+        assert_eq!(got.get("aa"), Some(&7));
+        assert_eq!(
+            got.get("bb"),
+            None,
+            "vu vivant par un pair, jamais relevé ici"
+        );
+        assert_eq!(got.get("cc"), Some(&0), "relevé ici, aucune source");
+        assert_eq!(got.get("dd"), None);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
