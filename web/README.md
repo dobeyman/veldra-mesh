@@ -112,6 +112,31 @@ machine même.
 - Comme dans tout client BitTorrent, ton adresse IP est visible des pairs :
   ici, c'est celle de ProtonVPN, et gluetun coupe tout si le tunnel tombe.
 
+## Ce qui sort du serveur
+
+Aucune télémétrie, aucun envoi au développeur. Tout passe par le VPN de
+gluetun. Ce qui part, et vers qui :
+
+- **pairs Veldra et DHT BitTorrent** (le principe du réseau) : ton adresse
+  (celle du VPN), ton pseudo, tes clés publiques, les fiches que tu publies,
+  et le texte d'une recherche qui trouve peu de fiches (posé à une vingtaine
+  de Veldra ; `VELDRA_TORZNAB_REMOTE=0` le coupe pour Prowlarr) ;
+- **trackers** inscrits dans les torrents que tu télécharges (ceux
+  d'Archive.org, par exemple) ; Veldra n'en ajoute aucun à tes partages ;
+- **Archive.org** : catalogue du domaine public (Réglages › Sources pour le
+  couper) ;
+- **services d'infos** (MusicBrainz, TVmaze, Deezer, iTunes, Open Library,
+  Wikidata, Steam…, et TMDB ou IGDB avec tes clés) : le titre des fiches de
+  ce serveur (tes partages, Archive.org), jamais celles reçues des pairs ;
+- **GitHub** : la liste des plugins retirés, toutes les 6 heures (les mises
+  à jour, elles, sont coupées par `VELDRA_UPDATES=off`) ;
+- à ta demande seulement : YouTube (bande-annonce), Open-Meteo (météo de
+  l'accueil), GitHub (FFmpeg), tes seedbox ou serveurs SSH, la lettre au
+  créateur (chiffrée pour lui seul).
+
+Un plugin de la Boutique n'a pas de réseau, sauf s'il demande la permission
+« Internet » avant l'installation : n'installe que ceux de confiance.
+
 ## Différences avec l'appli de bureau
 
 - **Choisir un dossier** : une fenêtre parcourt les dossiers du serveur
@@ -157,7 +182,7 @@ compte et les secrets y sont.
 
 ```sh
 cd veldra-mesh
-git pull                     # cette branche, déjà rebasée sur l'officiel
+git pull                     # l'officiel y est fusionné, l'historique n'est jamais réécrit
 cd docker && docker compose up -d --build
 ```
 
@@ -165,7 +190,7 @@ Pour suivre toi-même la version officielle :
 
 ```sh
 git remote add upstream https://github.com/Veldra-opensource/veldra-mesh.git
-git fetch upstream && git rebase upstream/main
+git fetch upstream && git merge upstream/main
 python3 web/tools/gen_dispatch.py   # si l'appli a gagné ou perdu des commandes
 cargo test -p veldra-web
 ```
