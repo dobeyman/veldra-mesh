@@ -80,6 +80,37 @@ qu'une fois ; une correspondance n'est retenue que si le titre ou l'année conco
 (`service/src/enrich.rs`, `service/src/tmdb.rs`). Les fiches reçues d'autres
 utilisateurs ne sont pas modifiées : c'est à leur auteur de les compléter.
 
+## API Torznab (Prowlarr, Sonarr, Radarr)
+
+Le service sert une API au format Torznab pour que Prowlarr (et, à travers lui, Sonarr
+et Radarr) cherche dans le catalogue de fiches comme dans un indexeur
+(`service/src/torznab/`). Rien ne part sur Internet : Prowlarr interroge le catalogue de
+ce PC.
+
+- Adresse : `http://127.0.0.1:47811/torznab`, chemin `/api` (le port de l'API locale).
+  Dans Prowlarr : Indexers › Add Indexer › « Generic Torznab », puis l'URL, le chemin et
+  la clé affichés dans Réglages › Torznab.
+- Clé propre à Torznab (`apikey`), 128 bits aléatoires dans `torznab.json` (dossier de
+  données, lisible par le seul utilisateur), distincte du jeton de l'application : elle
+  ne donne accès qu'à la recherche, jamais au reste de l'API. « Changer la clé » invalide
+  l'ancienne aussitôt.
+- Fonctions : `t=caps`, `search`, `tvsearch` (`season`, `ep`, `tmdbid`), `movie` (`tmdbid`,
+  année écrite à la fin de `q` traitée comme un filtre), `music`, `book`, avec `cat`,
+  `offset` et `limit` (100 au plus). Les fiches ne portent que l'identifiant TMDB : une
+  demande par IMDb ou TVDB seul ne renvoie rien plutôt que n'importe quoi.
+- Chaque résultat : nom du torrent (celui que lisent Sonarr et Radarr), taille, date,
+  catégorie Torznab (films 2000, séries 5000, musique 3000, livres 7000, logiciels 4000,
+  jeux 4050, le reste 8000), lien magnet et empreinte, sources vues au dernier relevé de
+  santé (#17) quand il existe, identifiant TMDB.
+- Mêmes règles que le catalogue : partageurs masqués, contenu X (si masqué) et torrents
+  morts exclus, fiches sans lien magnet jamais rendues. Quand le catalogue trouve moins
+  de 5 fiches, la question part chez les autres Veldra comme avec le bouton de recherche
+  (#15), si l'échange avec les pairs est activé.
+- Réseau local (choix explicite dans les Réglages, coupé par défaut) : un second serveur
+  écoute sur TCP 47818, ne sert que `/torznab/api`, et refuse toute adresse qui n'est
+  pas locale (10/8, 172.16/12, 192.168/16, 100.64/10 de Tailscale, fc00::/7, fe80::/10).
+  La clé reste exigée.
+
 ## Sources du catalogue
 
 Réglables dans Réglages > Sources du catalogue, toutes lues en parallèle chaque jour,
@@ -178,6 +209,21 @@ l'envoyer est annoncé sur le DHT à l'adresse SHA-1 de `veldra:demande:v1:<empr
 Chaque service consulte ces adresses pour ses propres partages et prévient son
 utilisateur (« quelqu'un attend ce fichier ») ; le téléchargement reprend seul dès
 qu'un partageur est en ligne.
+
+### Fiche et NFO
+
+La fiche s'affiche en « tableau de bord » : à gauche l'affiche et les actions,
+au centre la présentation, les détails, le NFO et le salon, à droite la santé
+du torrent (dernier relevé DHT, sources web `ws=` et trackers `tr=` du magnet),
+le partageur et les avis. Un bloc sans donnée n'apparaît pas.
+
+Un partage publie le `.nfo` trouvé dans son dossier (ou à côté du fichier
+partagé), décodé en page de code 437 s'il n'est pas en UTF-8. Comme un détail
+de fiche est limité à 1 000 caractères et qu'un champ nouveau casserait la
+signature chez les anciennes versions, le texte est découpé en détails
+`nfo.1`, `nfo.2`… (6 000 caractères au plus) et recollé par le service
+(`service/src/nfo.rs`). Mes partages › Infos montre le NFO et les détails
+techniques de chaque partage.
 
 ## Chat et messages privés
 
@@ -321,13 +367,37 @@ arrêt brutal en plein téléchargement, liste tronquée et morceau abîmé sur 
 disque (le fichier final doit être identique à l'original), puis file
 d'attente et disque plein.
 
+### Trackers ajoutés à la main
+
+Onglet « Trackers » du détail d'un téléchargement, et bouton « Trackers » d'un partage
+(Mes partages) : on y colle une ou plusieurs adresses d'annonce (http, https, udp avec
+port), 30 au plus par torrent (`service/src/torrent/trackers.rs`).
+
+- Toujours un geste de l'utilisateur, torrent par torrent : rien n'est ajouté tout seul.
+- Ils restent sur ce PC, dans `trackers-perso.json` (lisible par le seul utilisateur) :
+  le `.torrent` publié, la fiche, le lien magnet et l'empreinte ne changent pas, et ils
+  ne sont jamais transmis aux autres Veldra (une adresse peut contenir une clé
+  personnelle).
+- Le moteur ne sait pas changer les trackers d'un torrent en route : il est retiré puis
+  remis avec la même partie « info », le même dossier, les mêmes fichiers choisis et le
+  même état de pause (reprise rapide, sans tout relire). Si la remise échoue, le
+  torrent est remis tel qu'il était. Seuls les trackers ajoutés à la main peuvent être
+  retirés.
+- Torrents privés refusés, comme partout (#6).
+- « Vérifier » demande à chaque tracker son état pour ce torrent (scrape BEP 48 en
+  http/https, BEP 15 en udp, `service/src/torrent/scrape.rs`) : partageurs et
+  téléchargeurs connus, ou l'erreur. Seulement sur clic, jamais en tâche de fond, par le
+  VPN s'il est réglé, et rien s'il est coupé.
+
 ## Ports
 
 Réglages > Réseau : redirection manuelle (par défaut) ou ouverture automatique par la
 box (UPnP, renouvelée toutes les 20 minutes, à activer soi-même). Ports par défaut, modifiables : TCP 47813
 (torrents), TCP 47812 (fiches et relais Iroh), UDP 47814 (DHT). Iroh utilise en plus
 UDP 47812 (connexions directes) et UDP 47817 (découverte d'adresse du relais) : ouverts
-par UPnP s'il est activé, sinon Iroh passe par le hole punching ou un relais. Un
+par UPnP s'il est activé, sinon Iroh passe par le hole punching ou un relais. L'API
+Torznab ouverte au réseau local (Réglages › Torznab) écoute sur TCP 47818, jamais
+ouvert par UPnP. Un
 changement de port s'applique au redémarrage du service (bouton dans les réglages).
 
 ## Service d'arrière-plan

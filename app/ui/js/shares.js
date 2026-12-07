@@ -4,10 +4,12 @@
  * partage et publie sa fiche (signée, avec le pseudo de l'utilisateur).
  */
 import { api } from './api.js';
+import { openTrackersDialog } from './trackers-panel.js';
 import { fillCategories } from './catalogue.js';
 import { t } from './i18n.js';
 import { initSeedbox } from './seedbox.js';
 import { shareItem, sharesBrowser } from './shares-browser.js';
+import { nfoOf, openShareInfo, techSummary } from './share-info.js';
 import { bindDialog, el, errorMessage, formatBytes, icon, toast } from './ui.js';
 
 const REFRESH_MS = 3000;
@@ -254,10 +256,13 @@ export function initShares() {
         const button = (iconName, label, onclick) => el('button', {
             class: 'icon-btn', type: 'button', title: label, 'aria-label': label, onclick,
         }, icon(iconName, 'icon--sm'));
+        const tech = share.library ? '' : techSummary(state);
+        const hasNfo = !share.library && Boolean(nfoOf(state?.media));
         return el('li', { class: 'card share', dataset: { status } },
             icon('folder', 'share__icon'),
-            el('span', { class: 'share__title', text: name }),
+            el('span', { class: 'share__title' }, name, hasNfo && el('span', { class: 'share__nfo', text: t('fiche.nfo') })),
             el('span', { class: 'share__meta', text: `${parts.join(' · ')} — ${share.path}` }),
+            tech && el('span', { class: 'share__meta share__tech', text: tech }),
             preparing && el('progress', {
                 class: 'progress share__progress', max: '100', value: String(pct), 'aria-label': t('shares.status.preparation'),
             }),
@@ -267,8 +272,11 @@ export function initShares() {
                 text: state.error_code === 'prive' ? t('shares.torrentPrivate') : state.error,
             }),
             el('span', { class: 'share__actions' },
+                !share.library && button('info', t('shares.info'), () => openShareInfo(share, state, name)),
                 button('folder', t('shares.open'), () => api.openFolder(share.path).catch((err) => toast(errorMessage(err), 'error'))),
                 button('edit', t('shares.edit'), () => openDialog(share)),
+                status === 'partage' && state?.info_hash
+                    && button('network', t('trk.title'), () => openTrackersDialog(state.info_hash, name)),
                 button('trash', t('shares.remove'), () => confirmDelete(share))));
     }
 

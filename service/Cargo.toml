@@ -16,7 +16,7 @@ tiny_http = "0.12"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 sha1_smol = "1"
 dirs = "6"
-rusqlite = { version = "0.32", features = ["bundled", "functions"] }
+rusqlite = { version = "0.32", features = ["bundled", "functions", "hooks"] }
 hex = "0.4"
 librqbit = { version = "9", default-features = false, features = ["rust-tls"] }
 # Version corrigée (vendor/) : client web des trackers HTTP imposé sous Windows.
@@ -41,6 +41,9 @@ base64 = "0.22"
 fs4 = { version = "0.13", features = ["sync"] }
 sha2 = "0.10"
 network-interface = "2"
+# Liaison des sockets du nœud DHT et d'Iroh à la carte du VPN (vpn.rs).
+netwatch = "0.20"
+socket2 = { version = "0.6", features = ["all"] }
 rand_core = { version = "0.6", features = ["getrandom"] }
 # Réglages › Serveur : connexion SSH au serveur relais de l'utilisateur.
 russh = { version = "0.66", default-features = false, features = ["aws-lc-rs", "cipher-aes-ctr", "cipher-aes-gcm", "kex-ecdh", "key-ecdsa", "key-rsa", "key-encryption", "hash-sha1"] }

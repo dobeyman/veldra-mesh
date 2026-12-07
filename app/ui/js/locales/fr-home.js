@@ -4,6 +4,7 @@ export const frHome = {
 
     'notif.title': "Notifications",
     'notif.clear': "Tout effacer",
+    'notif.unread': "Notifications non lues : {n}",
     'notif.empty': "Aucune notification pour l'instant.",
     'notif.remove': "Retirer",
     'notif.episode': "Nouvel épisode de {title} : {episode}",
@@ -140,6 +141,8 @@ export const frHome = {
     'wish.haveLinked': "Déjà relié",
     'wish.haveNone': "Aucun partage ne correspond.",
     'wish.haveDone': "Partage relié à « {title} » : le demandeur sera prévenu.",
+    'wish.haveInLibrary': "dans {name}",
+    'wish.haveRefused': "Ce partage n'a pas pu être relié à l'œuvre. Réessayez, ou ajoutez-le comme nouveau partage.",
 
     'scan.strip.close': "Masquer ce bandeau",
     'scan.strip.snoozeTitle': "Masquer le bandeau pendant…",

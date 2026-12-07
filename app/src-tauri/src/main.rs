@@ -26,6 +26,8 @@ mod service;
 mod state;
 mod system;
 mod torrent_file;
+mod torznab;
+mod trackers;
 mod trailer;
 mod tray;
 mod tray_status;
@@ -164,6 +166,9 @@ fn main() {
             seedbox::seedbox_forget,
             seedbox::seedbox_status,
             seedbox::seedbox_send,
+            torznab::torznab_get,
+            torznab::torznab_renew_key,
+            torznab::torznab_set_lan,
             serveur::serveur_get,
             serveur::serveur_save,
             serveur::serveur_forget,
@@ -187,6 +192,10 @@ fn main() {
             torrent_file::torrent_file,
             media::torrent_files,
             media::torrent_detail,
+            trackers::torrent_trackers,
+            trackers::torrent_trackers_add,
+            trackers::torrent_trackers_remove,
+            trackers::torrent_trackers_check,
             media::compat_status,
             media::ffmpeg_status,
             tv::tv_list,
@@ -196,6 +205,9 @@ fn main() {
             proxy::settings_get,
             proxy::settings_put,
             proxy::scan_status,
+            proxy::rescan_status,
+            proxy::rescan_start,
+            proxy::rescan_cancel,
             proxy::calendar_month,
             proxy::calendar_save,
             proxy::calendar_delete,
@@ -232,6 +244,7 @@ fn main() {
             messaging::chat_send,
             messaging::direct_messages,
             messaging::direct_send,
+            messaging::direct_forget,
             messaging::torrent_preview,
             messaging::fiche_chat,
             messaging::fiche_chat_send,

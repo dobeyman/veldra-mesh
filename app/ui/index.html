@@ -10,6 +10,7 @@
     <link rel="stylesheet" href="css/auth.css">
     <link rel="stylesheet" href="css/layout.css">
     <link rel="stylesheet" href="css/catalogue.css">
+    <link rel="stylesheet" href="css/fiche.css">
     <link rel="stylesheet" href="css/catalogue-filters.css">
     <link rel="stylesheet" href="css/catalogue-showcase.css">
     <link rel="stylesheet" href="css/shares.css">
@@ -32,6 +33,7 @@
     <link rel="stylesheet" href="css/plugins.css">
     <link rel="stylesheet" href="css/mesh.css">
     <link rel="stylesheet" href="css/serveur.css">
+    <link rel="stylesheet" href="css/wiki.css">
     <script type="module" src="js/app.js"></script>
 </head>
 <body>
@@ -43,6 +45,7 @@
     <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.5 6.5h6l2 2h9v10h-17z"/></symbol>
     <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19.5h14"/></symbol>
     <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 20V9m-4.5 4.5L12 9l4.5 4.5M5 4.5h14"/></symbol>
+    <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6.5C10 5 7.5 4.5 4 4.5v13c3.5 0 6 .5 8 2 2-1.5 4.5-2 8-2v-13c-3.5 0-6 .5-8 2z"/><path d="M12 6.5v13"/></symbol>
     <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4.5 5.5h15v10h-9l-4 3.5v-3.5h-2z"/></symbol>
     <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></symbol>
     <symbol id="i-mail" viewBox="0 0 24 24"><path d="M3.5 6h17v12h-17z"/><path d="m3.5 6.5 8.5 6.5 8.5-6.5"/></symbol>
@@ -69,6 +72,10 @@
     <symbol id="i-shop" viewBox="0 0 24 24"><path d="M5 8.5h14l-1 11.5H6z"/><path d="M9 10.5V7a3 3 0 0 1 6 0v3.5"/></symbol>
     <symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 3.5a8.5 8.5 0 1 0 0 17c1.4 0 1.8-1 1.2-2-.7-1.2 0-2.5 1.4-2.5h2.2a3.7 3.7 0 0 0 3.7-3.7c0-4.9-3.8-8.8-8.5-8.8z"/><circle cx="8" cy="11" r="1"/><circle cx="11" cy="7.5" r="1"/><circle cx="15.5" cy="8.5" r="1"/></symbol>
     <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3.5 19 6v5.5c0 4.2-2.9 7.6-7 9-4.1-1.4-7-4.8-7-9V6z"/><path d="m9 12 2 2 4-4"/></symbol>
+    <symbol id="i-block" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="m6 6 12 12"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18.5" cy="12" r="1.2"/></symbol>
+    <symbol id="i-check-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="m8.5 12.2 2.4 2.4 4.8-5"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4 21 19.5H3z"/><path d="M12 10v4.5M12 17v.3"/></symbol>
     <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.5v.5"/></symbol>
     <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="4" y="5.5" width="16" height="14.5" rx="1.5"/><path d="M4 10h16M8.5 3.5v4m7-4v4"/></symbol>
     <symbol id="i-calculator" viewBox="0 0 24 24"><rect x="5" y="3.5" width="14" height="17" rx="1.5"/><path d="M8 7.5h8M8.5 12h.01M12 12h.01M15.5 12h.01M8.5 16h.01M12 16h.01M15.5 16h.01"/></symbol>
@@ -212,7 +219,7 @@
         </div>
         <nav class="sidebar__nav">
             <p class="sidebar__section" data-i18n="nav.discover">Découvrir</p>
-            <a class="sidebar__link" href="#accueil" data-view-link="accueil"><svg class="icon"><use href="#i-home"/></svg><span class="sidebar__text" data-i18n="nav.home">Accueil</span></a>
+            <a class="sidebar__link" href="#accueil" data-view-link="accueil"><svg class="icon"><use href="#i-home"/></svg><span class="sidebar__text" data-i18n="nav.home">Accueil</span><span class="badge sidebar__badge" data-home-badge hidden></span></a>
             <a class="sidebar__link" href="#catalogue" data-view-link="catalogue"><svg class="icon"><use href="#i-grid"/></svg><span class="sidebar__text" data-i18n="nav.catalogue">Catalogue</span></a>
             <a class="sidebar__link" href="#demandes" data-view-link="demandes"><svg class="icon"><use href="#i-wish"/></svg><span class="sidebar__text" data-i18n="nav.wishes">Demandes</span><span class="badge sidebar__badge" data-wish-badge hidden></span></a>
             <a class="sidebar__link" href="#chaines" data-view-link="chaines"><svg class="icon"><use href="#i-star"/></svg><span class="sidebar__text" data-i18n="nav.channels">Chaînes suivies</span></a>
@@ -221,6 +228,7 @@
             <a class="sidebar__link" href="#partages" data-view-link="partages"><svg class="icon"><use href="#i-folder"/></svg><span class="sidebar__text" data-i18n="nav.shares">Mes partages</span><span class="badge badge--warning sidebar__badge" data-shares-badge hidden></span></a>
             <a class="sidebar__link" href="#telechargements" data-view-link="telechargements"><svg class="icon"><use href="#i-download"/></svg><span class="sidebar__text" data-i18n="nav.downloads">Téléchargements</span><span class="badge sidebar__badge" data-dl-badge hidden></span></a>
             <p class="sidebar__section" data-i18n="nav.community">Communauté</p>
+            <a class="sidebar__link" href="#wiki" data-view-link="wiki"><svg class="icon"><use href="#i-book"/></svg><span class="sidebar__text" data-i18n="nav.wiki">Wiki</span></a>
             <a class="sidebar__link" href="#chat" data-view-link="chat"><svg class="icon"><use href="#i-chat"/></svg><span class="sidebar__text" data-i18n="nav.chat">Chat</span><span class="badge sidebar__badge" data-chat-badge hidden></span></a>
             <a class="sidebar__link" href="#messages" data-view-link="messages"><svg class="icon"><use href="#i-mail"/></svg><span class="sidebar__text" data-i18n="nav.messages">Messages</span><span class="badge sidebar__badge" data-dm-badge hidden></span></a>
         </nav>
@@ -450,6 +458,16 @@
                 </div>
             </section>
 
+            <section class="view" data-view="wiki" hidden>
+                <div class="view-head">
+                    <div>
+                        <h1 class="view-head__title" data-i18n="nav.wiki">Wiki</h1>
+                        <p class="view-head__sub" data-i18n="wiki.sub">Des guides pas à pas pour tirer le meilleur de Veldra Mesh.</p>
+                    </div>
+                </div>
+                <div class="wiki" data-wiki></div>
+            </section>
+
             <section class="view view--talk" data-view="chat" hidden>
                 <div class="view-head">
                     <div>
@@ -509,11 +527,15 @@
                     <div class="talk__main card">
                         <div class="talk__head" data-dm-head hidden>
                             <span class="avatar" data-dm-avatar></span>
-                            <div>
+                            <div class="talk__who">
                                 <strong data-dm-name></strong>
                                 <p class="muted talk__status" data-dm-status></p>
                             </div>
+                            <div class="talk__head-actions">
+                                <button class="icon-btn" type="button" data-dm-more data-i18n-title="block.more" title="Plus d'actions" aria-label="Plus d'actions" aria-haspopup="menu"><svg class="icon"><use href="#i-more"/></svg></button>
+                            </div>
                         </div>
+                        <p class="talk__blocked" data-dm-blocked hidden><svg class="icon icon--sm"><use href="#i-block"/></svg><span data-dm-blocked-text></span><button class="btn btn--ghost btn--sm" type="button" data-dm-unblock data-i18n="block.unblock">Débloquer</button></p>
                         <ol class="talk__list" data-dm-list></ol>
                         <p class="talk__empty muted" data-dm-placeholder data-i18n="dm.pick">Choisissez une conversation, ou écrivez à quelqu'un de connecté avec « Nouveau message ».</p>
                         <form class="composer" data-dm-form novalidate hidden>
@@ -563,6 +585,7 @@
                         <a class="settings-nav__link" href="#reglages" data-target="s-reseau"><svg class="icon icon--sm"><use href="#i-network"/></svg><span data-i18n="set.network">Réseau</span></a>
                         <a class="settings-nav__link" href="#reglages" data-target="s-vpn"><svg class="icon icon--sm"><use href="#i-shield"/></svg><span data-i18n="vpn.title">VPN</span></a>
                         <a class="settings-nav__link" href="#reglages" data-target="s-serveur"><svg class="icon icon--sm"><use href="#i-server"/></svg><span data-i18n="srv.title">Serveur</span></a>
+                        <a class="settings-nav__link" href="#reglages" data-target="s-torznab"><svg class="icon icon--sm"><use href="#i-search"/></svg><span data-i18n="tz.title">Torznab (Prowlarr)</span></a>
                         <a class="settings-nav__link" href="#reglages" data-target="s-cles"><svg class="icon icon--sm"><use href="#i-key"/></svg><span data-i18n="set.keys">Clés d'API</span></a>
                         <a class="settings-nav__link" href="#reglages" data-target="s-catalogue"><svg class="icon icon--sm"><use href="#i-grid"/></svg><span data-i18n="nav.catalogue">Catalogue</span></a>
                         <a class="settings-nav__link" href="#reglages" data-target="s-scan"><svg class="icon icon--sm"><use href="#i-refresh"/></svg><span data-i18n="nav.scan">Scan</span></a>
@@ -937,6 +960,8 @@
                         <!-- Réglages › Serveur : rempli par js/serveur/index.js. -->
                         <section class="card section" id="s-serveur"></section>
 
+                        <section class="card section" id="s-torznab"></section>
+
                         <section class="card section" id="s-cles">
                             <div class="section__head">
                                 <h2 class="section__title" data-i18n="set.keys">Clés d'API</h2>
@@ -1068,6 +1093,23 @@
                                 <div class="row">
                                     <button class="btn btn--ghost btn--sm" type="button" data-import-now data-i18n="set.importNow">Actualiser maintenant</button>
                                     <span class="field__help" data-import-status></span>
+                                </div>
+                            </div>
+                            <div class="section__group rescan" data-rescan>
+                                <h3 class="section__group-title" data-i18n="rescan.title">Rescanner toute la base</h3>
+                                <p class="section__text" data-i18n="rescan.text">Cherche à nouveau l'affiche, le résumé et la catégorie de toutes les fiches incomplètes, sans attendre le délai habituel de 30 jours. Le travail se fait en arrière-plan, après les nouvelles fiches : le catalogue reste utilisable pendant ce temps.</p>
+                                <div class="row">
+                                    <button class="btn btn--ghost btn--sm" type="button" data-rescan-start><svg class="icon icon--sm"><use href="#i-refresh"/></svg><span data-i18n="rescan.start">Rescanner toute la base</span></button>
+                                    <button class="btn btn--ghost btn--sm" type="button" data-rescan-cancel hidden><svg class="icon icon--sm"><use href="#i-close"/></svg><span data-i18n="rescan.cancel">Annuler le rescan</span></button>
+                                </div>
+                                <div class="rescan__progress" data-rescan-progress hidden>
+                                    <progress class="progress" max="100" value="0" data-rescan-bar aria-labelledby="rescan-count"></progress>
+                                    <div class="rescan__figures">
+                                        <strong id="rescan-count" data-rescan-count></strong>
+                                        <span data-rescan-speed></span>
+                                        <span data-rescan-eta></span>
+                                    </div>
+                                    <span class="field__help" data-rescan-note></span>
                                 </div>
                             </div>
                         </section>
@@ -1216,7 +1258,7 @@
     </div>
 </dialog>
 
-<dialog class="modal modal--wide" id="fiche-dialog" aria-labelledby="fiche-title">
+<dialog class="modal modal--wide modal--fiche" id="fiche-dialog" aria-labelledby="fiche-title">
     <div class="modal__head">
         <h2 class="modal__title" id="fiche-title" data-i18n="cat.ficheTitle">Fiche</h2>
         <button class="icon-btn" type="button" data-close data-i18n-title="common.close" title="Fermer" aria-label="Fermer"><svg class="icon"><use href="#i-close"/></svg></button>
@@ -1310,6 +1352,7 @@
         <p class="field__help" data-wish-have-help></p>
         <input class="input" type="search" data-wish-have-filter data-i18n-placeholder="wish.haveFilter" placeholder="Chercher dans mes partages…" aria-label="Chercher dans mes partages">
         <ul class="wish-found" data-wish-have-list></ul>
+        <p class="alert alert--danger" role="alert" data-wish-have-error hidden></p>
     </div>
     <div class="modal__foot">
         <button class="btn btn--ghost" type="button" data-wish-have-new data-i18n="wish.haveNew">Ajouter un nouveau partage</button>
@@ -1363,6 +1406,21 @@
             <button class="btn btn--ghost modal__foot-start" type="button" data-share-delete hidden><svg class="icon icon--sm"><use href="#i-trash"/></svg> <span data-i18n="shares.delete">Supprimer</span></button>
             <button class="btn btn--ghost" type="button" data-close data-i18n="common.cancel">Annuler</button>
             <button class="btn btn--primary" type="submit" value="save" data-i18n="common.save">Enregistrer</button>
+        </div>
+    </form>
+</dialog>
+
+<dialog class="modal" id="dm-clear-dialog" aria-labelledby="dm-clear-title">
+    <form method="dialog">
+        <div class="modal__head">
+            <h2 class="modal__title" id="dm-clear-title" data-dm-clear-title></h2>
+        </div>
+        <div class="modal__body">
+            <p class="field__help" data-i18n="block.clearHelp">Les messages sont effacés de ce PC seulement : votre correspondant garde les siens. C'est définitif.</p>
+        </div>
+        <div class="modal__foot">
+            <button class="btn btn--ghost" value="cancel" data-i18n="common.cancel">Annuler</button>
+            <button class="btn btn--danger" value="confirm" data-i18n="block.clearConfirm">Effacer</button>
         </div>
     </form>
 </dialog>
@@ -1423,6 +1481,6 @@
     </form>
 </dialog>
 
-<div class="toasts" aria-live="polite" data-toasts></div>
+<div class="toasts" aria-live="polite" popover="manual" data-toasts></div>
 </body>
 </html>

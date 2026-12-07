@@ -4,7 +4,7 @@
  * `?langue=en-GB&continent=europe` simule une langue déjà choisie.
  */
 import { boutiqueCommands } from './preview-boutique.js';
-import { seedboxCommands } from './preview-seedbox.js';
+import { seedboxCommands, torznabCommands } from './preview-seedbox.js';
 import { serveurCommands } from './preview-serveur.js';
 import { decorate, mediaCommands, mediaUrl } from './preview-media.js';
 import { homeCommands } from './preview-home.js';
@@ -17,6 +17,20 @@ let wgTunnels = [];
 let remembered = false;
 let interfacePrefs = { continent: params.get('continent'), locale: params.get('langue') };
 const keys = {};
+// `?rescan=en-cours` : rescan lancé il y a 37 min, `?rescan=fini` : terminé.
+let rescan = params.get('rescan') === 'en-cours'
+    ? { started_at: Math.floor(Date.now() / 1000) - 2220, total: 18420, cancelled: false, finished_at: null, rate: 3.1 }
+    : params.get('rescan') === 'fini'
+        ? { started_at: Math.floor(Date.now() / 1000) - 7000, total: 18420, cancelled: false, finished_at: Math.floor(Date.now() / 1000) - 600, done: 18377 }
+        : null;
+function rescanState() {
+    const now = Math.floor(Date.now() / 1000);
+    if (!rescan) return { state: 'idle', now, progress: null };
+    const done = rescan.done ?? Math.min(rescan.total, Math.floor((now - rescan.started_at) * (rescan.rate ?? 35)));
+    if (!rescan.finished_at && done >= rescan.total) rescan.finished_at = now;
+    const state = !rescan.finished_at ? 'running' : rescan.cancelled ? 'cancelled' : 'done';
+    return { state, now, progress: { started_at: rescan.started_at, total: rescan.total, done, finished_at: rescan.finished_at, cancelled: rescan.cancelled } };
+}
 
 let settings = {
     download_dir: '/home/alice/Téléchargements/Veldra',
@@ -35,7 +49,12 @@ let settings = {
     start_with_pc: true,
     hide_adult: true,
     sources: { archive_org: true, peers: true, custom: [], refresh: 'semaine' },
-    shares: [],
+    // `?partages=exemple` : trois partages déjà là (le premier en préparation).
+    shares: params.get('partages') === 'exemple' ? [
+        { path: '/home/alice/Vidéos/Nosferatu (1922)', category: 'film', title: '', description: '', pseudo: 'alice', torrent: null, library: false, tmdb: '' },
+        { path: '/home/alice/Vidéos/Nosferatu (1922) Restauré', category: 'film', title: 'Nosferatu', description: '', pseudo: 'alice', torrent: null, library: false, tmdb: '' },
+        { path: '/home/alice/Livres/Les Misérables', category: 'livre', title: '', description: '', pseudo: 'alice', torrent: null, library: false, tmdb: '' },
+    ] : [],
     network: { upnp: false, torrent_port: 47813, fiche_port: 47812, dht_port: 47814 },
     appearance: { theme: 'sombre', accent: 'bleu', density: 'confortable', text_size: 'normal', animations: true },
 };
@@ -51,6 +70,31 @@ const fiche = (id, category, title, year, subtitle, size, details, description) 
     tags: [], licence: 'Domaine public', published_at: 1764720000, magnet: null,
 });
 const GENRES = { a1: ['horreur', 'muet'], a2: ['science_fiction', 'muet'], a3: ['animation', 'comedie'], a4: ['animation', 'fantastique'], a5: ['science_fiction', 'drame'], a6: ['electronique'], a7: ['classique'], a8: ['roman', 'historique'], a9: ['roman', 'aventure'] };
+/** Aperçu de la fiche : santé, version, genres et NFO (comme le service les envoie). */
+const NFO_DEMO = String.raw`  ███╗   ██╗ ██████╗ ███████╗███████╗
+  ████╗  ██║██╔═══██╗██╔════╝██╔════╝
+  ██╔██╗ ██║██║   ██║███████╗█████╗
+  ██║╚██╗██║██║   ██║╚════██║██╔══╝
+  ██║ ╚████║╚██████╔╝███████║██║
+  ╚═╝  ╚═══╝ ╚═════╝ ╚══════╝╚═╝   1922
+
+  Réalisation .. F. W. Murnau
+  Source ....... Restauration 35 mm, domaine public
+  Vidéo ........ H.264 · 1440x1080 · 18 im/s
+  Audio ........ AAC 2.0 · partition de 1922
+  Sous-titres .. Intertitres FR, EN (SRT)`;
+const SHARE_MEDIA = { resolution: '1080p', codec: 'HEVC 10 bits', audio: 'AAC 2.0', langues: 'Muet', sous_titres: 'FR, EN', 'nfo.1': NFO_DEMO };
+function ficheExtra(f) {
+    const now = Math.floor(Date.now() / 1000);
+    const key = f.id.slice(0, 2);
+    const ws = '&ws=https%3A%2F%2Farchive.org%2Fdownload%2Fexemple%2F&tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337%2Fannounce';
+    const extra = {
+        a1: { variant: '1080p · VOSTFR', genres: GENRES.a1, nfo: NFO_DEMO, health: { peers: 0, checked_at: now - 7200, alive_at: now - 4 * 86400 }, origin: 'pair', publisher_name: 'Lecteur_77', publisher_fingerprint: 'E41B', publisher: 'c'.repeat(64) },
+        a5: { variant: '720p · VOSTFR · WEB', genres: GENRES.a5, health: { peers: 37, checked_at: now - 900, alive_at: now - 900 }, magnet: `magnet:?xt=urn:btih:${'a5'.repeat(20)}&dn=Pioneer.One.S01${ws}` },
+        b2: { variant: 'x64 · Multi', health: { peers: 6, checked_at: now - 600, alive_at: now - 600 }, magnet: `magnet:?xt=urn:btih:${'b2'.repeat(20)}&dn=Blender${ws}` },
+    }[key];
+    return extra ?? { genres: GENRES[key] ?? [] };
+}
 const FICHES = [
     fiche('a1', 'film', 'Nosferatu', 1922, 'F. W. Murnau', 1.4 * GB, { realisation: 'F. W. Murnau', duree: '94 min' }, 'Le comte Orlok, vampire des Carpates, quitte son château pour Wisborg.'),
     fiche('a2', 'film', 'Le Voyage dans la Lune', 1902, 'Georges Méliès', 180 * MB, { realisation: 'Georges Méliès', duree: '14 min' }, 'Des savants partent pour la Lune à bord d’un obus.'),
@@ -101,11 +145,45 @@ const maj = {
     latest: { build: 1764955200, commit: '7c43686d2e1f', published_at: 1764955200, notes: 'TMDB : une fiche refaite est de nouveau complétée', legacy: false },
     github: { build: 1764955200, commit: '7c43686d2e1f', published_at: 1764955200, notes: 'TMDB : une fiche refaite est de nouveau complétée', legacy: false },
     pending: { build: 1764955200, commit: '7c43686d2e1f', published_at: 1764955200, notes: 'TMDB : une fiche refaite est de nouveau complétée', legacy: false },
+    checking: false, checks: 0, via: 'github', github_pause_until: 0,
 };
+
+/**
+ * `?maj=` : ce que trouve le bouton « Rechercher une mise à jour » dans
+ * l'aperçu (a_jour, nouvelle, erreur, pause). Sans ce paramètre, une
+ * version attend déjà d'être installée.
+ */
+const majScenario = params.get('maj');
+if (majScenario) {
+    Object.assign(maj, {
+        state: 'a_jour', message: '', pending: null, checked_at: Math.floor(Date.now() / 1000) - 7 * 60,
+        latest: { ...maj.latest, build: maj.build, commit: maj.commit, notes: '' }, github: null,
+    });
+    if (majScenario === 'pause') maj.github_pause_until = Math.floor(Date.now() / 1000) + 23 * 3600;
+}
+
+function majCheck() {
+    maj.checking = true;
+    setTimeout(() => {
+        const now = Math.floor(Date.now() / 1000);
+        Object.assign(maj, { checking: false, checks: maj.checks + 1, checked_at: now, via: 'github', state: 'a_jour', message: '' });
+        if (majScenario === 'nouvelle') {
+            const next = { build: now - 3600, commit: '7c43686d2e1f', published_at: now - 3600, notes: 'Mises à jour : GitHub vérifié toutes les 10 minutes\nNouvelle carte « Rechercher une mise à jour »', legacy: false };
+            Object.assign(maj, { latest: next, github: next, pending: next, state: 'prete' });
+        } else if (majScenario === 'erreur') {
+            Object.assign(maj, { via: '', state: 'erreur', message: 'GitHub ne répond pas (délai dépassé).' });
+        } else if (majScenario === 'pause') {
+            // GitHub muet une 2e fois : pause de 24 h, les autres Veldra répondent.
+            Object.assign(maj, { via: 'pair', state: 'erreur', message: 'GitHub ne répond pas (délai dépassé).', github_pause_until: now + 24 * 3600 });
+        }
+    }, 2200);
+    return { ...maj };
+}
 
 const commands = {
     ...boutiqueCommands,
     ...seedboxCommands,
+    ...torznabCommands,
     ...serveurCommands,
     ...homeCommands,
     auth_state: () => ({ session, profiles: profiles.map(({ pseudo, fingerprint: f }) => ({ pseudo, fingerprint: f })) }),
@@ -191,7 +269,7 @@ const commands = {
         const keys = { film: ['realisation', 'duree'], serie: ['saison', 'episodes'], musique: ['artiste', 'pistes'], livre: ['auteur', 'format'], document: ['format'], logiciel: ['version', 'systemes'], jeu: ['studio'], image: ['nombre'] };
         // Nosferatu : torrent piégé (un .exe), pour l'alerte des exécutables.
         const magnet = f.id === FICHES[0].id ? 'magnet:?xt=urn:btih:6c2e4f5d0a3f8e9c1d2a3f4e5d6c7b8a99887766&dn=Exemple' : f.magnet;
-        return { ...f, magnet, work: f.category === 'serie' ? 'tv:39350' : null, detail_keys: keys[f.category] ?? [] };
+        return { ...f, magnet, work: f.category === 'serie' ? 'tv:39350' : null, detail_keys: keys[f.category] ?? [], ...ficheExtra(f) };
     },
     catalogue_torrent: ({ hash }) => {
         if (hash !== torrents[0]?.id) throw 'Aucune fiche pour ce téléchargement.';
@@ -217,7 +295,7 @@ const commands = {
     shares_list: () => settings.shares.map((s, i) => (i === 0
         ? { path: s.path, status: 'preparation', total_bytes: 6.6 * GB, done_bytes: 4.3 * GB, error: null }
         : i === 2 ? { path: s.path, status: 'erreur', info_hash: '', total_bytes: 0, error: 'lecture impossible : accès refusé' }
-        : { path: s.path, status: 'partage', info_hash: String(i).padStart(40, '0'), total_bytes: (1.1 + i * 0.7) * GB, error: null, wanted: i === 1, info: { year: 1990 + i * 3 } })),
+        : { path: s.path, status: 'partage', info_hash: String(i).padStart(40, '0'), total_bytes: (1.1 + i * 0.7) * GB, error: null, wanted: i === 1, info: { year: 1990 + i * 3 }, media: i === 1 ? SHARE_MEDIA : {} })),
 
     torrents_list: () => { tick(); decorate(torrents); return torrents; },
     torrents_health: () => ({
@@ -302,7 +380,7 @@ const commands = {
             precipitation_probability_max: [20, 80, 10, 0, 60, 70, 5],
         },
     }),
-    update_pending: () => ({ pending: true, current: 1, installed: 2 }),
+    update_pending: () => ({ pending: !majScenario, current: 1, installed: 2 }),
     update_restart: () => location.reload(),
     pick_file: () => '/home/demo/Vidéos/Mon court métrage.mkv',
     maker_start: () => ({ running: true, done_bytes: 0, total_bytes: 700 * MB, result: null, error: null }),
@@ -316,6 +394,17 @@ const commands = {
         return saved;
     },
     calendar_delete: ({ id }) => { calendarEvents = calendarEvents.filter((e) => e.id !== id); return { ok: true }; },
+    // Rescan complet simulé : 4 210 fiches, environ 35 par seconde.
+    rescan_status: () => rescanState(),
+    rescan_start: () => {
+        const now = Math.floor(Date.now() / 1000);
+        rescan = { started_at: now, total: 4210, cancelled: false, finished_at: null };
+        return rescanState();
+    },
+    rescan_cancel: () => {
+        if (rescan && !rescan.finished_at) Object.assign(rescan, { cancelled: true, finished_at: Math.floor(Date.now() / 1000) });
+        return rescanState();
+    },
     scan_status: () => {
         const now = Math.floor(Date.now() / 1000);
         const sc = (id, o) => ({ id, running: false, available: true, started_at: now - 600, finished_at: now - 60, seen: 0, updated: 0, current: '', error: '', ...o });
@@ -339,7 +428,7 @@ const commands = {
         };
     },
     maj_status: () => ({ ...maj, app_build: 1764868800 }),
-    maj_check: () => maj,
+    maj_check: () => majCheck(),
     maj_set_source: ({ source }) => Object.assign(maj, {
         source,
         state: source === 'aucune' ? 'desactivees' : 'a_jour',
@@ -377,20 +466,33 @@ const commands = {
         return { room: sent.room, sent, messages: ficheChatMessages.filter((m) => !chatHidden.some((h) => h.user === m.from)) };
     },
     chat_hidden: () => chatHidden,
-    chat_hide: ({ user, pseudo }) => { chatHidden = [...chatHidden.filter((h) => h.user !== user), { user, pseudo }]; return chatHidden; },
+    chat_hide: ({ user, pseudo }) => { chatHidden = [...chatHidden.filter((h) => h.user !== user), { user, pseudo, at: nowSecs() }]; return chatHidden; },
     chat_unhide: ({ user }) => { chatHidden = chatHidden.filter((h) => h.user !== user); return chatHidden; },
-    direct_messages: ({ after }) => ({ me: ME, last: direct.length, messages: direct.filter((m) => m.row > after) }),
+    // Comme l'application : les messages d'une personne bloquée, reçus après le blocage, sont refusés.
+    direct_messages: ({ after }) => {
+        const refused = (m) => chatHidden.some((h) => h.user === m.from && m.sent_at >= h.at);
+        direct.splice(0, direct.length, ...direct.filter((m) => !refused(m)));
+        return { me: ME, last: Math.max(after, ...direct.map((m) => m.row), 0), messages: direct.filter((m) => m.row > after) };
+    },
+    direct_forget: ({ rows }) => {
+        direct.splice(0, direct.length, ...direct.filter((m) => !rows.includes(m.row)));
+        return { effaces: rows.length };
+    },
     vpn_status: () => ({ state: settings.network?.vpn_interface ? 'actif' : 'aucun', interface: settings.network?.vpn_interface ?? '', detected: true, cards: [{ name: 'wg0', vpn: true }, { name: 'enp3s0', vpn: false }, { name: 'wlan0', vpn: false }], tunnels: wgTunnels, wireguard: true, wireguard_missing: false }),
     vpn_wireguard_import: () => { const tunnel = { interface: `vwg-fr-${wgTunnels.length + 12}`, endpoint: 'fr-12.protonvpn.net', active: false }; wgTunnels.push(tunnel); return tunnel; },
     vpn_wireguard_remove: ({ name }) => { wgTunnels = wgTunnels.filter((x) => x.interface !== name); return {}; },
     creator_write: () => ({}),
-    creator_inbox: () => ({ creator: true, notes: [{ id: 'a', text: 'Le filtre 4K ne trouve rien dans les séries.', images: [], version: '20261204', at: Math.floor(Date.now() / 1000) - 3600 }] }),
+    creator_inbox: () => ({ creator: true, notes: [
+        { id: 'a', text: 'Le filtre 4K ne trouve rien dans les séries.', images: [], version: '20261204', at: Math.floor(Date.now() / 1000) - 3600 },
+        { id: 'b', text: 'Merci pour le suivi de séries, il est top !', images: [], version: '20261205', at: Math.floor(Date.now() / 1000) - 7200 },
+        { id: 'c', text: 'Le plein écran se ferme quand je change de chaîne.', images: [], version: '20261206', at: Math.floor(Date.now() / 1000) - 86400 },
+    ] }),
     direct_send: ({ to, text, replyTo, attachment }) => {
-        const m = { ...message(ME, session?.pseudo ?? 'moi', text, replyTo), attachment: fakeAttachment(attachment), to, row: direct.length + 1 };
+        const m = { ...message(ME, session?.pseudo ?? 'moi', text, replyTo), attachment: fakeAttachment(attachment), to, row: Math.max(0, ...direct.map((x) => x.row)) + 1 };
         direct.push(m);
         const who = PEOPLE.find((p) => p.user === to);
         if (who?.online) {
-            setTimeout(() => direct.push({ ...message(to, who.pseudo, 'Merci, je regarde ça.', null), to: ME, row: direct.length + 1 }), 2000);
+            setTimeout(() => direct.push({ ...message(to, who.pseudo, 'Merci, je regarde ça.', null), to: ME, row: Math.max(0, ...direct.map((x) => x.row)) + 1 }), 2000);
         }
         return m;
     },

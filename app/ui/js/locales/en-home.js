@@ -4,6 +4,7 @@ export const enHome = {
 
     'notif.title': "Notifications",
     'notif.clear': "Clear all",
+    'notif.unread': "Unread notifications: {n}",
     'notif.empty': "No notifications yet.",
     'notif.remove': "Remove",
     'notif.episode': "New episode of {title}: {episode}",
@@ -140,6 +141,8 @@ export const enHome = {
     'wish.haveLinked': "Already linked",
     'wish.haveNone': "No share matches.",
     'wish.haveDone': "Share linked to “{title}”: the requester will be notified.",
+    'wish.haveInLibrary': "in {name}",
+    'wish.haveRefused': "This share could not be linked to the work. Try again, or add it as a new share.",
 
     'scan.strip.close': "Hide this banner",
     'scan.strip.snoozeTitle': "Hide the banner for…",
